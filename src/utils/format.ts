@@ -1,4 +1,15 @@
-import type { Order, SplitRule } from '../types/domain';
+import type { BookType, Order, SplitRule } from '../types/domain';
+
+export function formatAuthorDisplay(author: string | undefined, type: BookType): string {
+  const clean = (author || '').trim();
+  if (type === 'SOLO DISTRIBUCION') {
+    if (!clean || clean.toLowerCase() === 'autor externo') {
+      return 'Sin autor cargado (Externo)';
+    }
+    return clean.toLowerCase().includes('(externo)') ? clean : `${clean} (Externo)`;
+  }
+  return clean || 'Nexo Editorial';
+}
 
 export const DEFAULT_BOOKSTORE_SPLIT: SplitRule = {
   bookstorePct: 30,

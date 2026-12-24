@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useGestionStore } from '../store/useGestionStore';
 import type { Book, BookType } from '../types/domain';
-import { downloadCsv, formatARS } from '../utils/format';
+import { downloadCsv, formatARS, formatAuthorDisplay } from '../utils/format';
 
 export function CatalogView() {
   const books = useGestionStore((s) => s.books);
@@ -247,7 +247,7 @@ export function CatalogView() {
                     </span>
                   </div>
                   <div className="text-[11px] text-[#5A5A66] truncate mt-0.5">
-                    {book.author} · {book.genre || 'Sin género'}
+                    {formatAuthorDisplay(book.author, book.type)} · {book.genre || 'Sin género'}
                   </div>
 
                   {/* ISBN editable en móvil */}
@@ -434,7 +434,7 @@ export function CatalogView() {
                             {book.title}
                           </div>
                           <div className="text-[11px] text-[#5A5A66] truncate">
-                            {book.author} · {book.genre || 'Sin género'}
+                            {formatAuthorDisplay(book.author, book.type)} · {book.genre || 'Sin género'}
                           </div>
                         </div>
                       </div>
@@ -585,7 +585,7 @@ export function CatalogView() {
                           type="button"
                           onClick={() => addToCart(book.id, 1)}
                           className="nexo-btn nexo-btn-primary px-2.5 py-1.5 text-xs inline-flex items-center gap-1"
-                          title="Sumar al carrito"
+                          title="Sumar a remito / pedido"
                         >
                           <ShoppingCart className="w-3.5 h-3.5" />
                           <span className="hidden xl:inline">+1</span>
@@ -616,7 +616,7 @@ export function CatalogView() {
                 </div>
                 <h3 className="font-display text-lg font-bold text-[#0D0D0F]">{detailBook.title}</h3>
                 <p className="text-xs text-[#5A5A66]">
-                  {detailBook.author} · ISBN: {detailBook.isbn || 'Sin asignar'}
+                  {formatAuthorDisplay(detailBook.author, detailBook.type)} · ISBN: {detailBook.isbn || 'Sin asignar'}
                 </p>
               </div>
               <button type="button" onClick={() => setDetailBook(null)} className="nexo-icon-btn p-1">
@@ -761,8 +761,9 @@ export function CatalogView() {
                 <div>
                   <label className="block font-mono-nexo text-[10px] uppercase mb-1">Autor</label>
                   <input
-                    value={editBook.author || ''}
+                    value={editBook.author === 'Autor externo' ? '' : editBook.author || ''}
                     onChange={(e) => setEditBook({ ...editBook, author: e.target.value })}
+                    placeholder="Nombre y apellido del autor"
                     className="w-full nexo-input px-3 py-2"
                   />
                 </div>

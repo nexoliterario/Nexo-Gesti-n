@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { IsbnBarcodeReader } from './IsbnBarcodeReader';
 import { useGestionStore } from '../store/useGestionStore';
-import { formatARS, normalizeIsbn, playScanBeep } from '../utils/format';
+import { formatARS, formatAuthorDisplay, normalizeIsbn, playScanBeep } from '../utils/format';
 
 type ScanMode = 'ASIGNAR' | 'INVENTARIO' | 'CARRITO';
 
@@ -147,7 +147,7 @@ export function ScannerView() {
               id: `${Date.now()}`,
               isbn: code,
               title: found.title,
-              action: 'Sumado al carrito (+1)',
+              action: 'Sumado al remito (+1)',
               time: new Date().toLocaleTimeString('es-AR', {
                 hour: '2-digit',
                 minute: '2-digit',
@@ -246,7 +246,7 @@ export function ScannerView() {
                 }`}
               >
                 <ShoppingCart className="w-4 h-4 shrink-0" />
-                <span>Carrito</span>
+                <span>Remito</span>
               </button>
             </div>
           </div>
@@ -313,7 +313,7 @@ export function ScannerView() {
               >
                 {filteredAssignBooks.map((b) => (
                   <option key={b.id} value={b.id}>
-                    {b.title} — {b.author} {b.isbn ? `(${b.isbn})` : ''}
+                    {b.title} — {formatAuthorDisplay(b.author, b.type)} {b.isbn ? `(${b.isbn})` : ''}
                   </option>
                 ))}
               </select>
@@ -323,7 +323,7 @@ export function ScannerView() {
                   <div className="min-w-0">
                     <div className="font-bold text-[#0D0D0F] truncate">{targetBook.title}</div>
                     <div className="text-[11px] text-[#5A5A66]">
-                      {targetBook.author} · {targetBook.type}
+                      {formatAuthorDisplay(targetBook.author, targetBook.type)} · {targetBook.type}
                     </div>
                   </div>
                   <span className="font-mono-nexo text-[10px] px-2 py-0.5 rounded bg-[#F5D000] border border-[#0D0D0F] font-bold shrink-0">

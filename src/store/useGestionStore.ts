@@ -722,7 +722,7 @@ export const useGestionStore = create<GestionState>()(
             cartItems: [...state.cartItems, { bookId, quantity: qty, unitPrice: book.price }],
           };
         });
-        get().showToast(`Sumado al carrito: ${book.title}`);
+        get().showToast(`Sumado al remito: ${book.title}`);
       },
 
       updateCartQty: (bookId, qty) => {

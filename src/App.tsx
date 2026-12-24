@@ -23,7 +23,7 @@ import { AdminView } from './components/AdminView';
 const NAV_ITEMS: Array<{ id: ActiveTab; label: string; shortLabel: string; icon: typeof BookOpen }> = [
   { id: 'catalogo', label: 'Catálogo & Precios', shortLabel: 'Catálogo', icon: BookOpen },
   { id: 'escaner', label: 'Escáner ISBN', shortLabel: 'Escáner', icon: Barcode },
-  { id: 'pedidos', label: 'Carrito & Pedidos', shortLabel: 'Pedidos', icon: ShoppingCart },
+  { id: 'pedidos', label: 'Remitos & Pedidos', shortLabel: 'Remitos', icon: ShoppingCart },
   { id: 'posesion', label: 'Librerías & Autores', shortLabel: 'Posesión', icon: MapPin },
   { id: 'admin', label: 'Admin & Sync', shortLabel: 'Admin', icon: ShieldCheck },
 ];

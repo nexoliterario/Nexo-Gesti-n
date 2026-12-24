@@ -12,7 +12,14 @@ import {
 } from 'lucide-react';
 import { useGestionStore } from '../store/useGestionStore';
 import type { OrderStatus } from '../types/domain';
-import { computeSplit, formatARS, formatDateShort, printOrderRemito } from '../utils/format';
+import {
+  computeSplit,
+  DEFAULT_BOOKSTORE_SPLIT,
+  formatARS,
+  formatAuthorDisplay,
+  formatDateShort,
+  printOrderRemito,
+} from '../utils/format';
 
 export function CartOrdersView() {
   const books = useGestionStore((s) => s.books);
@@ -35,8 +42,12 @@ export function CartOrdersView() {
   const clearCart = useGestionStore((s) => s.clearCart);
   const confirmCartOrder = useGestionStore((s) => s.confirmCartOrder);
   const updateOrderStatus = useGestionStore((s) => s.updateOrderStatus);
+  const addLocation = useGestionStore((s) => s.addLocation);
 
   const [quickSearch, setQuickSearch] = useState('');
+  const [newLibOpen, setNewLibOpen] = useState(false);
+  const [newLibName, setNewLibName] = useState('');
+  const [newLibContact, setNewLibContact] = useState('');
 
   const bookstores = useMemo(() => locations.filter((l) => !l.isDepot && l.active), [locations]);
 
@@ -84,11 +95,11 @@ export function CartOrdersView() {
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
                 <div className="font-mono-nexo text-[10px] uppercase text-[#901D78] font-bold">
-                  Armador de pedidos / Remitos
+                  Armador de entregas y ventas
                 </div>
                 <h2 className="font-display text-xl font-bold text-[#0D0D0F] flex items-center gap-2">
                   <ShoppingCart className="w-5 h-5" />
-                  Carrito activo ({totals.units} u.)
+                  Remitos &amp; Pedidos ({totals.units} u.)
                 </h2>
               </div>
               <div className="flex gap-2">
@@ -118,9 +129,18 @@ export function CartOrdersView() {
             {cartChannel === 'LIBRERIA' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-mono-nexo text-[10px] uppercase text-[#5A5A66] mb-1">
-                    Librería destino
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-mono-nexo text-[10px] uppercase text-[#5A5A66]">
+                      Librería destino
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setNewLibOpen((v) => !v)}
+                      className="font-mono-nexo text-[10px] font-bold text-[#901D78] hover:underline cursor-pointer"
+                    >
+                      {newLibOpen ? 'Cerrar' : '+ Nueva librería'}
+                    </button>
+                  </div>
                   <select
                     value={cartLocationId}
                     onChange={(e) => setCartLocation(e.target.value)}
@@ -132,6 +152,40 @@ export function CartOrdersView() {
                       </option>
                     ))}
                   </select>
+                  {newLibOpen && (
+                    <div className="mt-2 p-2.5 rounded-[8px] bg-[#F7EAF4] border-2 border-[#901D78] space-y-2">
+                      <input
+                        value={newLibName}
+                        onChange={(e) => setNewLibName(e.target.value)}
+                        placeholder="Nombre de la librería..."
+                        className="w-full nexo-input px-2.5 py-1.5 text-xs"
+                      />
+                      <input
+                        value={newLibContact}
+                        onChange={(e) => setNewLibContact(e.target.value)}
+                        placeholder="Contacto / teléfono (opcional)"
+                        className="w-full nexo-input px-2.5 py-1.5 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!newLibName.trim()) return;
+                          const created = addLocation({
+                            name: newLibName.trim(),
+                            contactName: newLibContact.trim() || undefined,
+                            defaultSplit: DEFAULT_BOOKSTORE_SPLIT,
+                          });
+                          setCartLocation(created.id);
+                          setNewLibName('');
+                          setNewLibContact('');
+                          setNewLibOpen(false);
+                        }}
+                        className="w-full nexo-btn nexo-btn-primary py-1.5 text-xs"
+                      >
+                        Guardar y seleccionar
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <div>
@@ -208,7 +262,9 @@ export function CartOrdersView() {
                     >
                       <span>
                         <strong>{b.title}</strong>{' '}
-                        <span className="text-xs text-[#5A5A66]">({b.type})</span>
+                        <span className="text-xs text-[#5A5A66]">
+                          · {formatAuthorDisplay(b.author, b.type)}
+                        </span>
                       </span>
                       <span className="font-mono-nexo text-xs text-[#901D78] font-bold">
                         {formatARS(b.price)} · +
@@ -222,7 +278,7 @@ export function CartOrdersView() {
             {/* Items */}
             {enrichedCart.length === 0 ? (
               <div className="p-8 text-center rounded-[10px] border-2 border-dashed border-[#0D0D0F]/25 bg-[#F4F1E8]/60 text-sm text-[#5A5A66]">
-                Tu carrito está vacío. Sumá títulos desde <strong>Catálogo</strong>,{' '}
+                Todavía no hay títulos en el remito. Sumá libros desde <strong>Catálogo</strong>,{' '}
                 <strong>Escáner ISBN</strong> o el buscador de arriba.
               </div>
             ) : (
@@ -342,7 +398,7 @@ export function CartOrdersView() {
                   onClick={clearCart}
                   className="w-full text-center text-xs text-white/60 hover:text-white pt-1 cursor-pointer"
                 >
-                  Vaciar carrito
+                  Vaciar remito
                 </button>
               )}
             </div>
