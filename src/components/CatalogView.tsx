@@ -43,6 +43,7 @@ export function CatalogView() {
   const [bulkRound, setBulkRound] = useState('500');
 
   const [detailBook, setDetailBook] = useState<Book | null>(null);
+  const [onlyWithStock, setOnlyWithStock] = useState(false);
   const [editBook, setEditBook] = useState<Partial<Book> | null>(null);
   const [editPriceId, setEditPriceId] = useState<string | null>(null);
   const [editPriceVal, setEditPriceVal] = useState('');
@@ -606,72 +607,220 @@ export function CatalogView() {
       </div>
 
       {/* Modal: Posesión por libro */}
-      {detailBook && (
-        <div className="fixed inset-0 z-50 bg-[#0D0D0F]/60 flex items-center justify-center p-4">
-          <div className="nexo-card-cream w-full max-w-md p-5 space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="font-mono-nexo text-[10px] uppercase text-[#901D78] font-bold">
-                  Posesión actual del ejemplar
-                </div>
-                <h3 className="font-display text-lg font-bold text-[#0D0D0F]">{detailBook.title}</h3>
-                <p className="text-xs text-[#5A5A66]">
-                  {formatAuthorDisplay(detailBook.author, detailBook.type)} · ISBN: {detailBook.isbn || 'Sin asignar'}
-                </p>
-              </div>
-              <button type="button" onClick={() => setDetailBook(null)} className="nexo-icon-btn p-1">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      {detailBook && (() => {
+        const depotLoc = locations.find((l) => l.isDepot);
+        const depotQty = depotLoc
+          ? balances.find((b) => b.bookId === detailBook.id && b.locationId === depotLoc.id)
+              ?.quantity || 0
+          : 0;
+        const bookstoreItems = locations
+          .filter((l) => !l.isDepot)
+          .map((loc) => ({
+            loc,
+            qty:
+              balances.find((b) => b.bookId === detailBook.id && b.locationId === loc.id)
+                ?.quantity || 0,
+          }))
+          .sort((a, b) => b.qty - a.qty || a.loc.name.localeCompare(b.loc.name));
+        const consignedTotal = bookstoreItems.reduce((s, x) => s + x.qty, 0);
+        const visibleStores = onlyWithStock
+          ? bookstoreItems.filter((x) => x.qty > 0)
+          : bookstoreItems;
 
-            <div className="space-y-2">
-              {locations.map((loc) => {
-                const qty =
-                  balances.find((b) => b.bookId === detailBook.id && b.locationId === loc.id)
-                    ?.quantity || 0;
-                return (
-                  <div
-                    key={loc.id}
-                    className="flex items-center justify-between p-2.5 rounded-[8px] bg-white border-2 border-[#0D0D0F]"
-                  >
-                    <div>
-                      <div className="text-sm font-bold text-[#0D0D0F]">{loc.name}</div>
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-[#0D0D0F]/65 flex items-center justify-center p-4"
+            onClick={() => setDetailBook(null)}
+          >
+            <div
+              className="nexo-card-cream w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header fijo */}
+              <div className="p-4 sm:p-5 border-b-2 border-[#0D0D0F] bg-[#F4F1E8] flex items-start justify-between gap-3 shrink-0">
+                <div className="flex items-start gap-3 min-w-0">
+                  {detailBook.coverUrl ? (
+                    <img
+                      src={detailBook.coverUrl}
+                      alt={detailBook.title}
+                      className="w-10 h-14 rounded-[6px] border-2 border-[#0D0D0F] object-cover shrink-0 bg-[#EAE5D7]"
+                    />
+                  ) : (
+                    <div className="w-10 h-14 rounded-[6px] border-2 border-[#0D0D0F] bg-[#EAE5D7] flex items-center justify-center shrink-0 font-display text-xs font-bold text-[#5A5A66]">
+                      {detailBook.title.slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-mono-nexo text-[10px] uppercase text-[#901D78] font-bold">
+                      Posesión actual del ejemplar
+                    </div>
+                    <h3 className="font-display text-lg font-bold text-[#0D0D0F] leading-snug truncate">
+                      {detailBook.title}
+                    </h3>
+                    <p className="text-xs text-[#5A5A66] truncate">
+                      {formatAuthorDisplay(detailBook.author, detailBook.type)} · ISBN:{' '}
+                      {detailBook.isbn || 'Sin asignar'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailBook(null)}
+                  className="nexo-icon-btn p-1.5 shrink-0"
+                  aria-label="Cerrar ventana"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Resumen KPI + Depósito */}
+              <div className="p-4 border-b border-[#0D0D0F]/15 bg-white space-y-3 shrink-0">
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="p-2 rounded-[8px] bg-[#F4F1E8] border border-[#0D0D0F]/20">
+                    <div className="font-mono-nexo text-[9px] uppercase text-[#5A5A66]">Depósito</div>
+                    <div className="font-display text-lg font-bold text-[#901D78]">{depotQty}</div>
+                  </div>
+                  <div className="p-2 rounded-[8px] bg-[#F4F1E8] border border-[#0D0D0F]/20">
+                    <div className="font-mono-nexo text-[9px] uppercase text-[#5A5A66]">Consignación</div>
+                    <div className="font-display text-lg font-bold text-[#0D0D0F]">{consignedTotal}</div>
+                  </div>
+                  <div className="p-2 rounded-[8px] bg-[#0D0D0F] text-white border border-[#0D0D0F]">
+                    <div className="font-mono-nexo text-[9px] uppercase text-[#F5D000]">Total</div>
+                    <div className="font-display text-lg font-bold">{depotQty + consignedTotal}</div>
+                  </div>
+                </div>
+
+                {depotLoc && (
+                  <div className="flex items-center justify-between gap-2 p-3 rounded-[10px] bg-[#F5D000]/25 border-2 border-[#0D0D0F]">
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#0D0D0F]">{depotLoc.name}</div>
                       <div className="font-mono-nexo text-[10px] text-[#5A5A66]">
-                        {loc.isDepot ? 'Stock sincronizado con Store' : 'Consignación 30/20/50'}
+                        Único stock sincronizado con nexoliterario.store
                       </div>
                     </div>
-                    {loc.isDepot ? (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDepotStockExact(
+                            detailBook.id,
+                            Math.max(0, depotQty - 1),
+                            'Ajuste rápido desde ficha'
+                          )
+                        }
+                        className="nexo-icon-btn w-8 h-8 flex items-center justify-center font-bold"
+                      >
+                        −
+                      </button>
                       <input
                         type="number"
                         min={0}
-                        value={qty}
+                        value={depotQty}
                         onChange={(e) =>
-                          setDepotStockExact(detailBook.id, Number(e.target.value) || 0, 'Edición desde ficha')
+                          setDepotStockExact(
+                            detailBook.id,
+                            Math.max(0, Number(e.target.value) || 0),
+                            'Edición desde ficha'
+                          )
                         }
-                        className="nexo-input w-20 px-2 py-1 text-center font-mono-nexo font-bold"
+                        className="nexo-input w-16 px-2 py-1 text-center font-mono-nexo font-bold"
                       />
-                    ) : (
-                      <span className="font-mono-nexo font-bold text-sm px-2.5 py-1 rounded bg-[#F7EAF4] text-[#901D78] border border-[#901D78]">
-                        {qty} u.
-                      </span>
-                    )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDepotStockExact(detailBook.id, depotQty + 1, 'Ajuste rápido desde ficha')
+                        }
+                        className="nexo-icon-btn w-8 h-8 flex items-center justify-center font-bold"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
-                );
-              })}
-            </div>
+                )}
 
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setDetailBook(null)}
-                className="nexo-btn nexo-btn-dark px-4 py-2 text-xs"
-              >
-                Listo
-              </button>
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="font-mono-nexo text-[10px] uppercase font-bold text-[#5A5A66]">
+                    Librerías en consignación ({bookstoreItems.length})
+                  </span>
+                  <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setOnlyWithStock(false)}
+                      className={`px-2.5 py-1 rounded-[6px] text-[10px] font-mono-nexo font-bold border border-[#0D0D0F] cursor-pointer ${
+                        !onlyWithStock ? 'bg-[#0D0D0F] text-white' : 'bg-white text-[#0D0D0F]'
+                      }`}
+                    >
+                      Todas
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOnlyWithStock(true)}
+                      className={`px-2.5 py-1 rounded-[6px] text-[10px] font-mono-nexo font-bold border border-[#0D0D0F] cursor-pointer ${
+                        onlyWithStock ? 'bg-[#901D78] text-white' : 'bg-white text-[#0D0D0F]'
+                      }`}
+                    >
+                      Con stock ({bookstoreItems.filter((x) => x.qty > 0).length})
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Lista scrolleable de librerías en 2 columnas */}
+              <div className="p-4 overflow-y-auto flex-1 bg-[#F4F1E8]/60">
+                {visibleStores.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-[#5A5A66] bg-white rounded-[10px] border-2 border-dashed border-[#0D0D0F]/20">
+                    Ninguna librería tiene ejemplares de este título todavía.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {visibleStores.map(({ loc, qty }) => (
+                      <div
+                        key={loc.id}
+                        className={`flex items-center justify-between gap-2 p-3 rounded-[10px] border-2 ${
+                          qty > 0
+                            ? 'bg-[#F7EAF4] border-[#901D78]'
+                            : 'bg-white border-[#0D0D0F]/20'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0D0D0F] truncate">{loc.name}</div>
+                          <div className="font-mono-nexo text-[10px] text-[#5A5A66]">
+                            {loc.defaultSplit.bookstorePct}/{loc.defaultSplit.nexoPct}/
+                            {loc.defaultSplit.authorPct}
+                          </div>
+                        </div>
+                        <span
+                          className={`font-mono-nexo font-bold text-xs px-2.5 py-1 rounded-[6px] border shrink-0 ${
+                            qty > 0
+                              ? 'bg-[#901D78] text-white border-[#0D0D0F]'
+                              : 'bg-[#F4F1E8] text-[#5A5A66] border-[#0D0D0F]/20'
+                          }`}
+                        >
+                          {qty} u.
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Footer fijo */}
+              <div className="p-3.5 border-t-2 border-[#0D0D0F] bg-[#F4F1E8] flex items-center justify-between shrink-0">
+                <span className="text-[11px] text-[#5A5A66]">
+                  Tocá fuera de la ventana o <strong>Listo</strong> para cerrar
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setDetailBook(null)}
+                  className="nexo-btn nexo-btn-dark px-5 py-2 text-xs"
+                >
+                  Listo
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Modal: Ajuste masivo de precios */}
       {bulkOpen && (
