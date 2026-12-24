@@ -1,0 +1,176 @@
+@import "tailwindcss";
+
+:root {
+  --nexo-purple: #901D78;
+  --nexo-purple-dark: #6D145B;
+  --nexo-purple-soft: #F7EAF4;
+  --nexo-cream: #F4F1E8;
+  --nexo-cream-deep: #EAE5D7;
+  --nexo-black: #0D0D0F;
+  --nexo-ink: #1C1C22;
+  --nexo-muted: #5A5A66;
+  --nexo-yellow: #F5D000;
+  --nexo-yellow-hover: #E5C200;
+  --font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    width: 100%;
+    min-height: 100%;
+    margin: 0;
+    padding: 0;
+    font-family: var(--font-body);
+    background-color: var(--nexo-cream);
+    color: var(--nexo-ink);
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.font-mono-nexo {
+  font-family: var(--font-mono);
+}
+
+/* Signature Nexo diagonal chevron stripe overlay */
+.nexo-chevron-bg {
+  background-image: repeating-linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.14) 0px,
+    rgba(255, 255, 255, 0.14) 3px,
+    transparent 3px,
+    transparent 64px
+  );
+}
+
+/* Neo-Editorial cards & hard offset shadows */
+.nexo-card {
+  background-color: #FFFFFF;
+  border: 2px solid var(--nexo-black);
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 var(--nexo-black);
+}
+
+.nexo-card-cream {
+  background-color: var(--nexo-cream);
+  border: 2px solid var(--nexo-black);
+  border-radius: 12px;
+  box-shadow: 5px 5px 0 var(--nexo-black);
+}
+
+.nexo-card-dark {
+  background-color: var(--nexo-black);
+  color: #FFFFFF;
+  border: 2px solid var(--nexo-black);
+  border-radius: 12px;
+  box-shadow: 5px 5px 0 var(--nexo-yellow);
+}
+
+/* Neo-Editorial buttons */
+.nexo-btn {
+  font-family: var(--font-display);
+  font-weight: 700;
+  border-radius: 6px;
+  border: 2px solid var(--nexo-black);
+  transition: transform 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+  cursor: pointer;
+}
+.nexo-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.nexo-btn-primary {
+  background-color: var(--nexo-purple);
+  color: #FFFFFF;
+  box-shadow: 3px 3px 0 var(--nexo-black);
+}
+.nexo-btn-primary:hover:not(:disabled) {
+  background-color: var(--nexo-purple-dark);
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 var(--nexo-black);
+}
+
+.nexo-btn-yellow {
+  background-color: var(--nexo-yellow);
+  color: var(--nexo-black);
+  box-shadow: 3px 3px 0 var(--nexo-black);
+}
+.nexo-btn-yellow:hover:not(:disabled) {
+  background-color: var(--nexo-yellow-hover);
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 var(--nexo-black);
+}
+
+.nexo-btn-dark {
+  background-color: var(--nexo-black);
+  color: #FFFFFF;
+  box-shadow: 3px 3px 0 var(--nexo-purple);
+}
+.nexo-btn-dark:hover:not(:disabled) {
+  transform: translate(-2px, -2px);
+  box-shadow: 5px 5px 0 var(--nexo-purple);
+}
+
+.nexo-icon-btn {
+  border-radius: 6px;
+  border: 2px solid var(--nexo-black);
+  background-color: #FFFFFF;
+  color: var(--nexo-black);
+  box-shadow: 2px 2px 0 var(--nexo-black);
+  transition: transform 140ms ease, box-shadow 140ms ease, background-color 140ms ease, color 140ms ease;
+  cursor: pointer;
+}
+.nexo-icon-btn:hover:not(:disabled) {
+  background-color: var(--nexo-purple);
+  color: #FFFFFF;
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--nexo-black);
+}
+
+.nexo-input {
+  border: 2px solid var(--nexo-black);
+  border-radius: 8px;
+  background-color: #FFFFFF;
+  color: var(--nexo-ink);
+  transition: box-shadow 120ms ease, border-color 120ms ease;
+}
+.nexo-input:focus {
+  outline: none;
+  border-color: var(--nexo-purple);
+  box-shadow: 3px 3px 0 var(--nexo-purple);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: rgba(13, 13, 15, 0.05);
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(144, 29, 120, 0.35);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(144, 29, 120, 0.65);
+}
+
+/* Print remito cleanly */
+@media print {
+  body {
+    background: #FFFFFF !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

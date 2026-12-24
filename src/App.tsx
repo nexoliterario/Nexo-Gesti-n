@@ -1,0 +1,206 @@
+import { useEffect } from 'react';
+import {
+  BookOpen,
+  Barcode,
+  ShoppingCart,
+  MapPin,
+  ShieldCheck,
+  LogOut,
+  CheckCircle2,
+} from 'lucide-react';
+import { useGestionStore } from './store/useGestionStore';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { fetchAuthorizedSessionUser } from './services/supabaseSync';
+import type { ActiveTab } from './types/domain';
+import { NexoGestionLogo } from './components/NexoGestionLogo';
+import { LoginView } from './components/LoginView';
+import { CatalogView } from './components/CatalogView';
+import { ScannerView } from './components/ScannerView';
+import { CartOrdersView } from './components/CartOrdersView';
+import { LocationsView } from './components/LocationsView';
+import { AdminView } from './components/AdminView';
+
+const NAV_ITEMS: Array<{ id: ActiveTab; label: string; shortLabel: string; icon: typeof BookOpen }> = [
+  { id: 'catalogo', label: 'Catálogo & Precios', shortLabel: 'Catálogo', icon: BookOpen },
+  { id: 'escaner', label: 'Escáner ISBN', shortLabel: 'Escáner', icon: Barcode },
+  { id: 'pedidos', label: 'Carrito & Pedidos', shortLabel: 'Pedidos', icon: ShoppingCart },
+  { id: 'posesion', label: 'Librerías & Autores', shortLabel: 'Posesión', icon: MapPin },
+  { id: 'admin', label: 'Admin & Sync', shortLabel: 'Admin', icon: ShieldCheck },
+];
+
+export default function App() {
+  const currentUser = useGestionStore((s) => s.currentUser);
+  const activeTab = useGestionStore((s) => s.activeTab);
+  const cartItems = useGestionStore((s) => s.cartItems);
+  const toast = useGestionStore((s) => s.toast);
+  const setActiveTab = useGestionStore((s) => s.setActiveTab);
+  const setAuthenticatedUser = useGestionStore((s) => s.setAuthenticatedUser);
+  const hydrateFromSupabase = useGestionStore((s) => s.hydrateFromSupabase);
+  const showToast = useGestionStore((s) => s.showToast);
+  const logout = useGestionStore((s) => s.logout);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase) return;
+
+    const handleSession = async (email?: string | null) => {
+      if (!email) return;
+      const authorized = await fetchAuthorizedSessionUser(email);
+      if (!authorized) {
+        await supabase!.auth.signOut();
+        setAuthenticatedUser(null);
+        showToast('Este correo de Google no está autorizado por el admin.', 'warning');
+        return;
+      }
+      setAuthenticatedUser(authorized);
+      await hydrateFromSupabase();
+    };
+
+    void supabase.auth.getSession().then(({ data }) => {
+      void handleSession(data.session?.user?.email);
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      void handleSession(session?.user?.email);
+    });
+
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, [setAuthenticatedUser, hydrateFromSupabase, showToast]);
+
+  if (!currentUser) {
+    return <LoginView />;
+  }
+
+  const cartUnits = cartItems.reduce((s, i) => s + i.quantity, 0);
+
+  return (
+    <div className="min-h-screen bg-[#F4F1E8] text-[#1C1C22] flex flex-col lg:flex-row">
+      {/* Sidebar Desktop */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-[#0D0D0F] text-white border-r-2 border-[#0D0D0F] p-4 sticky top-0 h-screen justify-between">
+        <div className="space-y-6">
+          <div className="pt-1">
+            <NexoGestionLogo inverted />
+          </div>
+
+          <nav className="space-y-1.5">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-[8px] font-display font-bold text-sm border-2 transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#901D78] text-white border-[#F5D000] shadow-[3px_3px_0_#F5D000]'
+                      : 'bg-transparent text-white/80 border-transparent hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="w-4 h-4" />
+                    {item.label}
+                  </span>
+                  {item.id === 'pedidos' && cartUnits > 0 && (
+                    <span className="font-mono-nexo text-[10px] px-1.5 py-0.5 rounded bg-[#F5D000] text-[#0D0D0F] font-bold">
+                      {cartUnits}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="space-y-3 pt-4 border-t border-white/15">
+          <div className="px-2">
+            <div className="font-bold text-xs truncate">{currentUser.name}</div>
+            <div className="font-mono-nexo text-[10px] text-[#F5D000] uppercase">
+              {currentUser.role} · {currentUser.email}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={logout}
+            className="w-full flex items-center justify-center gap-2 py-2 px-3 rounded-[6px] border border-white/25 text-xs text-white/80 hover:bg-white/10 hover:text-white cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            Cerrar sesión
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0 pb-24 lg:pb-0">
+        {/* Top bar móvil / tablet */}
+        <header className="lg:hidden sticky top-0 z-30 bg-[#0D0D0F] text-white px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between border-b-2 border-[#901D78]">
+          <NexoGestionLogo inverted compact />
+          <div className="flex items-center gap-2">
+            <span className="font-mono-nexo text-[10px] uppercase text-[#F5D000]">
+              {currentUser.role}
+            </span>
+            <button
+              type="button"
+              onClick={logout}
+              className="p-1.5 rounded border border-white/25 text-white/80"
+              aria-label="Cerrar sesión"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        </header>
+
+        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+          {activeTab === 'catalogo' && <CatalogView />}
+          {activeTab === 'escaner' && <ScannerView />}
+          {activeTab === 'pedidos' && <CartOrdersView />}
+          {activeTab === 'posesion' && <LocationsView />}
+          {activeTab === 'admin' && <AdminView />}
+        </main>
+      </div>
+
+      {/* Bottom Tab Bar móvil */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0D0D0F] text-white border-t-2 border-[#901D78] pb-[env(safe-area-inset-bottom)] grid grid-cols-5">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveTab(item.id)}
+              className={`relative flex flex-col items-center justify-center py-2.5 gap-0.5 text-[10px] font-display font-bold ${
+                active ? 'text-[#F5D000]' : 'text-white/70'
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              <span>{item.shortLabel}</span>
+              {item.id === 'pedidos' && cartUnits > 0 && (
+                <span className="absolute top-1 right-3 font-mono-nexo text-[9px] px-1 rounded-full bg-[#901D78] text-white border border-[#F5D000]">
+                  {cartUnits}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Toast */}
+      {toast && (
+        <div
+          className={`fixed bottom-20 lg:bottom-6 right-4 z-50 px-4 py-2.5 rounded-[10px] border-2 border-[#0D0D0F] shadow-[4px_4px_0_#0D0D0F] flex items-center gap-2 text-xs font-bold ${
+            toast.kind === 'warning'
+              ? 'bg-[#F5D000] text-[#0D0D0F]'
+              : toast.kind === 'info'
+              ? 'bg-[#F7EAF4] text-[#6D145B]'
+              : 'bg-[#901D78] text-white'
+          }`}
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{toast.text}</span>
+        </div>
+      )}
+    </div>
+  );
+}
