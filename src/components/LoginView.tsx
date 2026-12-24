@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { ShieldCheck, Lock, AlertCircle, ArrowRight } from 'lucide-react';
-import { NexoGestionLogo } from './NexoGestionLogo';
 import { useGestionStore } from '../store/useGestionStore';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
@@ -39,17 +38,31 @@ export function LoginView() {
   };
 
   return (
-    <div className="min-h-screen bg-[#901D78] nexo-chevron-bg flex items-center justify-center p-4">
+    <div className="min-h-screen bg-[#901D78] nexo-chevron-bg flex flex-col items-center justify-center p-4 gap-6">
+      {/* Isologo N de Nexo en blanco, 2.5x, centrado arriba del recuadro */}
+      <img
+        src="https://nexoliterario.com/assets/img/brand/iso-nexo.png"
+        alt="Nexo Editorial"
+        draggable={false}
+        className="w-[90px] h-[90px] object-contain brightness-0 invert drop-shadow-[0_4px_0_rgba(13,13,15,0.45)] select-none"
+      />
+
       <div className="w-full max-w-md nexo-card-cream p-6 sm:p-8 space-y-6">
         <div className="flex flex-col items-center text-center gap-3">
-          <NexoGestionLogo />
+          <div className="flex flex-col leading-none select-none">
+            <span className="font-display font-bold tracking-tight text-[24px] text-[#0D0D0F]">
+              Nexo <span className="text-[#901D78]">Gestión</span>
+            </span>
+            <span className="font-mono-nexo text-[9px] uppercase tracking-[0.2em] mt-[3px] text-[#5A5A66]">
+              Editorial · Consignación · Stock
+            </span>
+          </div>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F5D000] border-2 border-[#0D0D0F] font-mono-nexo text-[10px] font-bold uppercase tracking-wider text-[#0D0D0F]">
             <Lock className="w-3 h-3" />
             Acceso restringido al equipo
           </div>
           <p className="text-sm text-[#5A5A66] max-w-xs">
-            Inventario en vivo, consignaciones 30/20/50, precios sincronizados con Google Sheets y{' '}
-            <strong className="text-[#0D0D0F]">nexoliterario.store</strong>.
+            Sistema de gestión desarrollado por <strong className="text-[#0D0D0F]">Fernando Cardozo</strong>
           </p>
         </div>
 
