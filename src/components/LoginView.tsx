@@ -61,8 +61,10 @@ export function LoginView() {
             <Lock className="w-3 h-3" />
             Acceso restringido al equipo
           </div>
-          <p className="text-sm text-[#5A5A66] max-w-xs">
-            Sistema de gestión desarrollado por <strong className="text-[#0D0D0F]">Fernando Cardozo</strong>
+          <p className="text-sm text-[#5A5A66] text-center leading-relaxed">
+            Sistema de gestión desarrollado
+            <br />
+            por <strong className="text-[#0D0D0F]">Fernando Cardozo</strong>
           </p>
         </div>
 
