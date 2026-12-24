@@ -35,27 +35,41 @@ export default function App() {
   const toast = useGestionStore((s) => s.toast);
   const setActiveTab = useGestionStore((s) => s.setActiveTab);
   const setAuthenticatedUser = useGestionStore((s) => s.setAuthenticatedUser);
+  const setAuthError = useGestionStore((s) => s.setAuthError);
+  const setAuthChecking = useGestionStore((s) => s.setAuthChecking);
   const hydrateFromSupabase = useGestionStore((s) => s.hydrateFromSupabase);
-  const showToast = useGestionStore((s) => s.showToast);
   const logout = useGestionStore((s) => s.logout);
 
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return;
+    let active = true;
 
     const handleSession = async (email?: string | null) => {
-      if (!email) return;
-      const authorized = await fetchAuthorizedSessionUser(email);
-      if (!authorized) {
+      if (!email || !active) return;
+      setAuthChecking(true);
+      const check = await fetchAuthorizedSessionUser(email);
+      if (!active) return;
+      if (!check.user) {
         await supabase!.auth.signOut();
         setAuthenticatedUser(null);
-        showToast('Este correo de Google no está autorizado por el admin.', 'warning');
+        if (check.reason === 'ERROR') {
+          setAuthError(`Error al validar permisos en Supabase: ${check.message || 'desconocido'}`);
+        } else {
+          setAuthError(
+            `Ingresaste con "${email}", pero ese correo no está en la lista blanca de authorized_users. Usá el correo autorizado o agregalo como admin en Supabase.`
+          );
+        }
         return;
       }
-      setAuthenticatedUser(authorized);
+      setAuthenticatedUser(check.user);
       await hydrateFromSupabase();
     };
 
-    void supabase.auth.getSession().then(({ data }) => {
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (error) {
+        setAuthError(`Error de sesión: ${error.message}`);
+        return;
+      }
       void handleSession(data.session?.user?.email);
     });
 
@@ -64,9 +78,10 @@ export default function App() {
     });
 
     return () => {
+      active = false;
       sub.subscription.unsubscribe();
     };
-  }, [setAuthenticatedUser, hydrateFromSupabase, showToast]);
+  }, [setAuthenticatedUser, setAuthError, setAuthChecking, hydrateFromSupabase]);
 
   if (!currentUser) {
     return <LoginView />;

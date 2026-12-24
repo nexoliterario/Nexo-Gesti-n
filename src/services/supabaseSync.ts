@@ -23,8 +23,14 @@ export interface RemoteSnapshot {
   syncLogs: SyncLog[];
 }
 
-export async function fetchAuthorizedSessionUser(email: string): Promise<AuthorizedUser | null> {
-  if (!supabase) return null;
+export interface AuthCheckResult {
+  user: AuthorizedUser | null;
+  reason?: 'NOT_FOUND' | 'ERROR';
+  message?: string;
+}
+
+export async function fetchAuthorizedSessionUser(email: string): Promise<AuthCheckResult> {
+  if (!supabase) return { user: null, reason: 'ERROR', message: 'Supabase no configurado' };
   const { data, error } = await supabase
     .from('authorized_users')
     .select('*')
@@ -32,14 +38,22 @@ export async function fetchAuthorizedSessionUser(email: string): Promise<Authori
     .eq('active', true)
     .maybeSingle();
 
-  if (error || !data) return null;
+  if (error) {
+    console.error('Supabase authorized_users error:', error);
+    return { user: null, reason: 'ERROR', message: error.message };
+  }
+  if (!data) {
+    return { user: null, reason: 'NOT_FOUND' };
+  }
   return {
-    id: data.id,
-    email: data.email,
-    name: data.name,
-    role: data.role,
-    active: data.active,
-    addedAt: data.added_at,
+    user: {
+      id: data.id,
+      email: data.email,
+      name: data.name,
+      role: data.role,
+      active: data.active,
+      addedAt: data.added_at,
+    },
   };
 }
 

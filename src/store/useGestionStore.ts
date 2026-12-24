@@ -51,6 +51,8 @@ export interface ToastMessage {
 
 interface GestionState {
   currentUser: AuthorizedUser | null;
+  authError: string | null;
+  authChecking: boolean;
   activeTab: ActiveTab;
   toast: ToastMessage | null;
 
@@ -76,6 +78,8 @@ interface GestionState {
   clearToast: () => void;
   loginAsEmail: (email: string, displayName?: string) => { ok: boolean; error?: string };
   setAuthenticatedUser: (user: AuthorizedUser | null) => void;
+  setAuthError: (error: string | null) => void;
+  setAuthChecking: (checking: boolean) => void;
   hydrateFromSupabase: () => Promise<void>;
   logout: () => void;
 
@@ -155,6 +159,8 @@ export const useGestionStore = create<GestionState>()(
   persist(
     (set, get) => ({
       currentUser: null,
+      authError: null,
+      authChecking: false,
       activeTab: 'catalogo',
       toast: null,
 
@@ -205,7 +211,9 @@ export const useGestionStore = create<GestionState>()(
         return { ok: true };
       },
 
-      setAuthenticatedUser: (user) => set({ currentUser: user }),
+      setAuthenticatedUser: (user) => set({ currentUser: user, authError: null, authChecking: false }),
+      setAuthError: (error) => set({ authError: error, authChecking: false }),
+      setAuthChecking: (checking) => set({ authChecking: checking }),
 
       hydrateFromSupabase: async () => {
         if (!isSupabaseConfigured) return;

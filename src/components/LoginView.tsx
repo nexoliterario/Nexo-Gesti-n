@@ -6,19 +6,25 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 
 export function LoginView() {
   const loginAsEmail = useGestionStore((s) => s.loginAsEmail);
+  const authError = useGestionStore((s) => s.authError);
+  const authChecking = useGestionStore((s) => s.authChecking);
+  const setAuthError = useGestionStore((s) => s.setAuthError);
   const users = useGestionStore((s) => s.users);
   const [email, setEmail] = useState(users[0]?.email || 'admin@nexoliterario.com');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  const visibleError = error || authError || '';
+
   const handleGoogleLogin = async () => {
     setError('');
+    setAuthError(null);
     if (isSupabaseConfigured && supabase) {
       setLoading(true);
       const { error: authErr } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          redirectTo: `${window.location.origin}/`,
         },
       });
       if (authErr) {
@@ -47,10 +53,10 @@ export function LoginView() {
           </p>
         </div>
 
-        {error && (
+        {visibleError && (
           <div className="flex items-start gap-2.5 p-3 rounded-[8px] bg-[#F7EAF4] border-2 border-[#901D78] text-xs font-medium text-[#6D145B]">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-            <span>{error}</span>
+            <span>{visibleError}</span>
           </div>
         )}
 
@@ -86,12 +92,18 @@ export function LoginView() {
         ) : (
           <button
             type="button"
-            disabled={loading}
+            disabled={loading || authChecking}
             onClick={handleGoogleLogin}
             className="w-full nexo-btn nexo-btn-yellow py-3 px-4 text-sm flex items-center justify-center gap-2.5"
           >
             <ShieldCheck className="w-5 h-5" />
-            <span>{loading ? 'Redirigiendo a Google...' : 'Iniciar sesión con Google'}</span>
+            <span>
+              {authChecking
+                ? 'Verificando cuenta en Supabase...'
+                : loading
+                ? 'Redirigiendo a Google...'
+                : 'Iniciar sesión con Google'}
+            </span>
           </button>
         )}
 
