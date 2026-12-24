@@ -101,6 +101,7 @@ export function printOrderRemito(order: Order) {
   if (!win) return;
 
   const isStore = order.channel === 'STORE';
+  const logoUrl = new URL('nexo-editorial-logo.png', window.location.href).href;
   const rowsHtml = order.items
     .map(
       (item) => `
@@ -108,7 +109,7 @@ export function printOrderRemito(order: Order) {
         <td style="padding:8px 10px;border-bottom:1px solid #ddd;font-family:monospace;font-size:12px;">${item.isbn || '—'}</td>
         <td style="padding:8px 10px;border-bottom:1px solid #ddd;">
           <strong>${item.title}</strong><br/>
-          <span style="color:#5A5A66;font-size:11px;">${item.author || ''} · ${item.type}</span>
+          <span style="color:#5A5A66;font-size:11px;">${formatAuthorDisplay(item.author, item.type)} · ${item.type}</span>
         </td>
         <td style="padding:8px 10px;border-bottom:1px solid #ddd;text-align:center;">${item.quantity}</td>
         <td style="padding:8px 10px;border-bottom:1px solid #ddd;text-align:right;">${formatARS(item.unitPrice)}</td>
@@ -142,7 +143,7 @@ export function printOrderRemito(order: Order) {
     <body>
       <div class="header">
         <div>
-          <div class="brand">NEXO EDITORIAL</div>
+          <img src="${logoUrl}" alt="Nexo Editorial" style="height:44px;width:auto;display:block;filter:brightness(0);margin-bottom:6px;" />
           <div style="font-size:12px;color:#5A5A66;">Nexo Gestión · Remito de ${isStore ? 'Venta Online (Store)' : 'Consignación a Librería'}</div>
         </div>
         <div class="meta">
@@ -188,7 +189,13 @@ export function printOrderRemito(order: Order) {
         <div class="sign-line">Recibe conforme · ${order.locationName}</div>
       </div>
 
-      <script>window.onload = () => setTimeout(() => window.print(), 250);</script>
+      <script>
+        window.onload = () => {
+          const imgs = Array.from(document.images);
+          Promise.all(imgs.map(img => img.complete ? Promise.resolve() : new Promise(r => { img.onload = r; img.onerror = r; })))
+            .then(() => setTimeout(() => window.print(), 200));
+        };
+      </script>
     </body>
   </html>`);
   win.document.close();
