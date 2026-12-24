@@ -563,6 +563,8 @@ export function QuotesView() {
   const initialTier = TIERS.find((t) => t.id === 'INTERMEDIO')!;
   const [editionItems, setEditionItems] = useState<QuoteItem[]>(cloneItems(initialTier.editionItems));
   const [printItems, setPrintItems] = useState<QuoteItem[]>(cloneItems(initialTier.printItems));
+  const [customPrintQty, setCustomPrintQty] = useState('150');
+  const [customPrintPrice, setCustomPrintPrice] = useState('');
 
   const activeTier = useMemo(
     () => TIERS.find((t) => t.id === selectedTierId) || TIERS[0],
@@ -604,6 +606,24 @@ export function QuotesView() {
         enabled: true,
       },
     ]);
+  };
+
+  const addCustomPrintRun = () => {
+    const qty = Math.max(1, Math.round(Number(customPrintQty) || 0));
+    if (!qty) return;
+    const price = Math.max(0, Math.round(Number(customPrintPrice) || 0));
+    const spec = selectedTierId === 'PREMIUM' ? PRINT_SPEC_90_METAL : PRINT_SPEC_80;
+    setPrintItems((prev) => [
+      ...prev,
+      {
+        id: `imp-custom-${Date.now()}`,
+        title: `IMPRESIÓN ${qty} EJEMPLARES`,
+        description: `(Precio estimado, se confirma al cerrar la maqueta final): ${spec}`,
+        price,
+        enabled: true,
+      },
+    ]);
+    setCustomPrintPrice('');
   };
 
   const removeItem = (setter: React.Dispatch<React.SetStateAction<QuoteItem[]>>, id: string) => {
@@ -856,7 +876,7 @@ export function QuotesView() {
 
           {/* Página 2: Impresión */}
           <div className="nexo-card p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
                 <div className="font-mono-nexo text-[10px] uppercase text-[#901D78] font-bold">
                   Página 2 del PDF · Plan {activeTier.name}
@@ -868,10 +888,49 @@ export function QuotesView() {
               <button
                 type="button"
                 onClick={() => addItem(setPrintItems, true)}
-                className="nexo-btn bg-white px-3 py-1.5 text-xs inline-flex items-center gap-1"
+                className="nexo-btn bg-white px-3 py-1.5 text-xs inline-flex items-center gap-1 self-start"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Agregar tirada
+              </button>
+            </div>
+
+            {/* Tirada personalizada por cantidad */}
+            <div className="p-3 rounded-[10px] bg-[#F4F1E8] border-2 border-dashed border-[#901D78] flex flex-col sm:flex-row sm:items-end gap-2">
+              <div className="flex-1">
+                <label className="block font-mono-nexo text-[10px] uppercase text-[#901D78] font-bold mb-1">
+                  Tirada personalizada (cant. ejemplares)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={customPrintQty}
+                  onChange={(e) => setCustomPrintQty(e.target.value)}
+                  placeholder="Ej: 150"
+                  className="w-full nexo-input px-2.5 py-1.5 text-sm font-mono-nexo font-bold"
+                />
+              </div>
+              <div className="flex-1">
+                <label className="block font-mono-nexo text-[10px] uppercase text-[#5A5A66] mb-1">
+                  Precio estimado ($, opcional)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={customPrintPrice}
+                  onChange={(e) => setCustomPrintPrice(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && addCustomPrintRun()}
+                  placeholder="Dejar vacío = A cotizar"
+                  className="w-full nexo-input px-2.5 py-1.5 text-sm font-mono-nexo"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={addCustomPrintRun}
+                className="nexo-btn nexo-btn-primary px-3.5 py-2 text-xs inline-flex items-center justify-center gap-1 shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Sumar tirada
               </button>
             </div>
 
