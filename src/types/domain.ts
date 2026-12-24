@@ -152,6 +152,7 @@ export interface SyncLog {
 
 export type ActiveTab =
   | 'catalogo'
+  | 'presupuestos'
   | 'escaner'
   | 'pedidos'
   | 'posesion'

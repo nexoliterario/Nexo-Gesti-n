@@ -360,3 +360,30 @@ export async function pushAuthorizedUserToSupabase(user: AuthorizedUser) {
     { onConflict: 'email' }
   );
 }
+
+export async function deleteBookFromSupabase(bookId: string) {
+  if (!supabase) return;
+  await supabase.from('books').delete().eq('id', bookId);
+}
+
+export async function deleteLocationFromSupabase(locationId: string) {
+  if (!supabase) return;
+  await supabase.from('locations').delete().eq('id', locationId);
+}
+
+export async function deleteOrderFromSupabase(order: Order) {
+  if (!supabase) return;
+  await supabase.from('orders').delete().eq('number', order.number);
+}
+
+export async function updateOrderInSupabase(order: Order) {
+  if (!supabase) return;
+  await supabase
+    .from('orders')
+    .update({
+      status: order.status,
+      notes: order.notes || null,
+      updated_at: order.updatedAt,
+    })
+    .eq('number', order.number);
+}

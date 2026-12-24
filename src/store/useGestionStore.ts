@@ -33,6 +33,9 @@ import {
 } from '../utils/format';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
+  deleteBookFromSupabase,
+  deleteLocationFromSupabase,
+  deleteOrderFromSupabase,
   loadRemoteSnapshot,
   pushAuthorizedUserToSupabase,
   pushBalanceToSupabase,
@@ -41,6 +44,7 @@ import {
   pushMovementToSupabase,
   pushOrderToSupabase,
   pushPriceHistoryToSupabase,
+  updateOrderInSupabase,
 } from '../services/supabaseSync';
 
 export interface ToastMessage {
@@ -99,6 +103,7 @@ interface GestionState {
     reason?: string
   ) => void;
   assignBookIsbn: (bookId: string, isbn: string) => void;
+  deleteBook: (bookId: string) => void;
 
   // Stock & Custody Movements
   adjustDepotStock: (bookId: string, delta: number, mode: 'INGRESO' | 'AJUSTE', note?: string) => void;
@@ -110,6 +115,7 @@ interface GestionState {
   // Locations (Librerías)
   addLocation: (loc: Omit<Location, 'id' | 'isDepot' | 'active'>) => Location;
   updateLocation: (id: string, patch: Partial<Location>) => void;
+  deleteLocation: (id: string) => void;
 
   // Cart & Orders
   setCartChannel: (channel: SaleChannel) => void;
@@ -122,6 +128,8 @@ interface GestionState {
   clearCart: () => void;
   confirmCartOrder: (status?: OrderStatus) => Order | null;
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
+  updateOrderDetails: (orderId: string, patch: Partial<Pick<Order, 'notes' | 'status'>>) => void;
+  deleteOrder: (orderId: string) => void;
 
   // Admin Users
   addAuthorizedUser: (email: string, name: string, role: UserRole) => void;
@@ -416,6 +424,18 @@ export const useGestionStore = create<GestionState>()(
         get().showToast(`ISBN guardado: ${clean || 'vacío'}`);
       },
 
+      deleteBook: (bookId) => {
+        const target = get().books.find((b) => b.id === bookId);
+        if (!target) return;
+        set((state) => ({
+          books: state.books.filter((b) => b.id !== bookId),
+          balances: state.balances.filter((b) => b.bookId !== bookId),
+          cartItems: state.cartItems.filter((ci) => ci.bookId !== bookId),
+        }));
+        void deleteBookFromSupabase(bookId);
+        get().showToast(`Título eliminado: ${target.title}`, 'info');
+      },
+
       adjustDepotStock: (bookId, delta, mode, note) => {
         const book = get().books.find((b) => b.id === bookId);
         if (!book || delta === 0) return;
@@ -683,6 +703,22 @@ export const useGestionStore = create<GestionState>()(
         get().showToast('Librería actualizada');
       },
 
+      deleteLocation: (id) => {
+        if (id === DEPOT_LOCATION_ID) return;
+        const target = get().locations.find((l) => l.id === id);
+        if (!target) return;
+        set((state) => ({
+          locations: state.locations.filter((l) => l.id !== id),
+          balances: state.balances.filter((b) => b.locationId !== id),
+          cartLocationId:
+            state.cartLocationId === id
+              ? state.locations.find((l) => l.id !== id && !l.isDepot)?.id || DEPOT_LOCATION_ID
+              : state.cartLocationId,
+        }));
+        void deleteLocationFromSupabase(id);
+        get().showToast(`Librería eliminada: ${target.name}`, 'info');
+      },
+
       setCartChannel: (channel) => {
         const locs = get().locations.filter((l) => !l.isDepot && l.active);
         const targetLoc = channel === 'STORE' ? DEPOT_LOCATION_ID : locs[0]?.id || DEPOT_LOCATION_ID;
@@ -750,7 +786,9 @@ export const useGestionStore = create<GestionState>()(
         if (!loc) return null;
 
         const now = new Date().toISOString();
-        const userEmail = state.currentUser?.email || 'sistema';
+        const userEmail = state.currentUser
+          ? `${state.currentUser.name} (${state.currentUser.email})`
+          : 'sistema';
         const isStore = state.cartChannel === 'STORE' || loc.isDepot;
 
         const items = state.cartItems
@@ -884,7 +922,31 @@ export const useGestionStore = create<GestionState>()(
             o.id === orderId ? { ...o, status, updatedAt: now } : o
           ),
         }));
+        const updated = get().orders.find((o) => o.id === orderId);
+        if (updated) void updateOrderInSupabase(updated);
         get().showToast(`Estado actualizado a ${status}`);
+      },
+
+      updateOrderDetails: (orderId, patch) => {
+        const now = new Date().toISOString();
+        set((state) => ({
+          orders: state.orders.map((o) =>
+            o.id === orderId ? { ...o, ...patch, updatedAt: now } : o
+          ),
+        }));
+        const updated = get().orders.find((o) => o.id === orderId);
+        if (updated) void updateOrderInSupabase(updated);
+        get().showToast('Remito actualizado');
+      },
+
+      deleteOrder: (orderId) => {
+        const target = get().orders.find((o) => o.id === orderId);
+        if (!target) return;
+        set((state) => ({
+          orders: state.orders.filter((o) => o.id !== orderId),
+        }));
+        void deleteOrderFromSupabase(target);
+        get().showToast(`Remito eliminado: ${target.number}`, 'info');
       },
 
       addAuthorizedUser: (email, name, role) => {

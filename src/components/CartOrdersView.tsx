@@ -423,7 +423,7 @@ export function CartOrdersView() {
                 <tr className="bg-[#0D0D0F] text-white font-mono-nexo text-[10px] uppercase">
                   <th className="py-2.5 px-3.5">N°</th>
                   <th className="py-2.5 px-3">Canal / Destino</th>
-                  <th className="py-2.5 px-3 hidden sm:table-cell">Fecha</th>
+                  <th className="py-2.5 px-3 hidden sm:table-cell">Fecha / Emitido por</th>
                   <th className="py-2.5 px-3 text-right">PVP</th>
                   <th className="py-2.5 px-3 hidden md:table-cell text-right">Nexo / Autor</th>
                   <th className="py-2.5 px-3">Estado</th>
@@ -439,9 +439,15 @@ export function CartOrdersView() {
                       <div className="font-mono-nexo text-[10px] text-[#5A5A66]">
                         {ord.totalUnits} u. · {ord.split.bookstorePct}/{ord.split.nexoPct}/{ord.split.authorPct}
                       </div>
+                      <div className="sm:hidden text-[10px] text-[#5A5A66] mt-0.5">
+                        {formatDateShort(ord.date)} · {ord.createdBy || 'Sistema'}
+                      </div>
                     </td>
                     <td className="py-2.5 px-3 hidden sm:table-cell text-xs text-[#5A5A66]">
-                      {formatDateShort(ord.date)}
+                      <div>{formatDateShort(ord.date)}</div>
+                      <div className="text-[10px] truncate max-w-[180px]">
+                        Emitido por: <strong className="text-[#0D0D0F]">{ord.createdBy || 'Sistema'}</strong>
+                      </div>
                     </td>
                     <td className="py-2.5 px-3 text-right font-display font-bold">
                       {formatARS(ord.pvpTotal)}

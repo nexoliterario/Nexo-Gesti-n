@@ -7,25 +7,40 @@ import {
   History,
   CheckCircle2,
   Clock,
+  Trash2,
+  Edit3,
+  Check,
+  X,
 } from 'lucide-react';
 import { useGestionStore } from '../store/useGestionStore';
-import type { UserRole } from '../types/domain';
+import type { OrderStatus, UserRole } from '../types/domain';
 import { GOOGLE_SHEET_URL, isSupabaseConfigured } from '../lib/supabase';
-import { formatARS, formatDateTime } from '../utils/format';
+import { formatARS, formatAuthorDisplay, formatDateShort, formatDateTime } from '../utils/format';
 
 export function AdminView() {
   const currentUser = useGestionStore((s) => s.currentUser);
   const users = useGestionStore((s) => s.users);
+  const books = useGestionStore((s) => s.books);
+  const locations = useGestionStore((s) => s.locations);
+  const orders = useGestionStore((s) => s.orders);
   const syncLogs = useGestionStore((s) => s.syncLogs);
   const priceHistory = useGestionStore((s) => s.priceHistory);
 
   const addAuthorizedUser = useGestionStore((s) => s.addAuthorizedUser);
   const updateAuthorizedUser = useGestionStore((s) => s.updateAuthorizedUser);
   const triggerManualSync = useGestionStore((s) => s.triggerManualSync);
+  const deleteBook = useGestionStore((s) => s.deleteBook);
+  const deleteLocation = useGestionStore((s) => s.deleteLocation);
+  const deleteOrder = useGestionStore((s) => s.deleteOrder);
+  const updateOrderDetails = useGestionStore((s) => s.updateOrderDetails);
 
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('operador');
+  const [mgmtTab, setMgmtTab] = useState<'REMITOS' | 'LIBRERIAS' | 'TITULOS'>('REMITOS');
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
+  const [editOrderNotes, setEditOrderNotes] = useState('');
+  const [editOrderStatus, setEditOrderStatus] = useState<OrderStatus>('CONFIRMADO');
 
   if (currentUser?.role !== 'admin') {
     return (
@@ -135,6 +150,189 @@ export function AdminView() {
             </div>
           ))}
         </div>
+      </div>
+
+      {/* Gestión de registros (Solo Admin) */}
+      <div className="nexo-card p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div>
+            <div className="font-mono-nexo text-[10px] uppercase text-[#901D78] font-bold">
+              Control de administrador
+            </div>
+            <h3 className="font-display text-lg font-bold text-[#0D0D0F]">
+              Eliminar o modificar registros
+            </h3>
+          </div>
+          <div className="flex gap-1.5 flex-wrap">
+            {([
+              { id: 'REMITOS', label: `Remitos (${orders.length})` },
+              { id: 'LIBRERIAS', label: `Librerías (${locations.filter((l) => !l.isDepot).length})` },
+              { id: 'TITULOS', label: `Títulos (${books.length})` },
+            ] as const).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setMgmtTab(t.id)}
+                className={`nexo-btn px-3 py-1.5 text-xs ${
+                  mgmtTab === t.id ? 'nexo-btn-primary' : 'bg-white text-[#0D0D0F]'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {mgmtTab === 'REMITOS' && (
+          <div className="divide-y divide-[#0D0D0F]/10 border-2 border-[#0D0D0F] rounded-[10px] overflow-hidden max-h-80 overflow-y-auto">
+            {orders.length === 0 ? (
+              <div className="p-5 text-center text-xs text-[#5A5A66]">No hay remitos emitidos.</div>
+            ) : (
+              orders.map((ord) => (
+                <div key={ord.id} className="p-3 bg-white flex flex-col gap-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-xs text-[#0D0D0F]">
+                        <span className="font-mono-nexo text-[#901D78]">{ord.number}</span> · {ord.locationName} ·{' '}
+                        {formatARS(ord.pvpTotal)}
+                      </div>
+                      <div className="font-mono-nexo text-[10px] text-[#5A5A66] mt-0.5">
+                        {formatDateShort(ord.date)} · {ord.status} · Emitido por: {ord.createdBy || 'Sistema'}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingOrderId(ord.id);
+                          setEditOrderNotes(ord.notes || '');
+                          setEditOrderStatus(ord.status);
+                        }}
+                        className="nexo-icon-btn p-1.5"
+                        title="Modificar remito"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`¿Eliminar el remito ${ord.number} (${ord.locationName})?`)) {
+                            deleteOrder(ord.id);
+                          }
+                        }}
+                        className="nexo-icon-btn p-1.5 hover:!bg-red-600"
+                        title="Eliminar remito"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  {editingOrderId === ord.id && (
+                    <div className="p-2.5 rounded-[8px] bg-[#F4F1E8] border border-[#0D0D0F] flex flex-col sm:flex-row gap-2">
+                      <select
+                        value={editOrderStatus}
+                        onChange={(e) => setEditOrderStatus(e.target.value as OrderStatus)}
+                        className="nexo-input px-2 py-1 text-xs font-mono-nexo"
+                      >
+                        <option value="BORRADOR">BORRADOR</option>
+                        <option value="CONFIRMADO">CONFIRMADO</option>
+                        <option value="DESPACHADO">DESPACHADO</option>
+                        <option value="LIQUIDADO">LIQUIDADO</option>
+                        <option value="CANCELADO">CANCELADO</option>
+                      </select>
+                      <input
+                        value={editOrderNotes}
+                        onChange={(e) => setEditOrderNotes(e.target.value)}
+                        placeholder="Notas del remito..."
+                        className="flex-1 nexo-input px-2.5 py-1 text-xs"
+                      />
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            updateOrderDetails(ord.id, { status: editOrderStatus, notes: editOrderNotes });
+                            setEditingOrderId(null);
+                          }}
+                          className="nexo-btn nexo-btn-primary px-2.5 py-1 text-xs inline-flex items-center gap-1"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          Guardar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingOrderId(null)}
+                          className="nexo-icon-btn p-1"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {mgmtTab === 'LIBRERIAS' && (
+          <div className="divide-y divide-[#0D0D0F]/10 border-2 border-[#0D0D0F] rounded-[10px] overflow-hidden max-h-80 overflow-y-auto">
+            {locations.filter((l) => !l.isDepot).length === 0 ? (
+              <div className="p-5 text-center text-xs text-[#5A5A66]">No hay librerías cargadas.</div>
+            ) : (
+              locations
+                .filter((l) => !l.isDepot)
+                .map((loc) => (
+                  <div key={loc.id} className="p-3 bg-white flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-xs text-[#0D0D0F] truncate">{loc.name}</div>
+                      <div className="font-mono-nexo text-[10px] text-[#5A5A66] truncate">
+                        {loc.contactName || 'Sin contacto'} · {loc.defaultSplit.bookstorePct}/{loc.defaultSplit.nexoPct}/{loc.defaultSplit.authorPct}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`¿Eliminar la librería "${loc.name}"?`)) {
+                          deleteLocation(loc.id);
+                        }
+                      }}
+                      className="nexo-btn bg-white text-red-700 border-red-700 px-2.5 py-1 text-xs inline-flex items-center gap-1 hover:bg-red-600 hover:text-white"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Eliminar
+                    </button>
+                  </div>
+                ))
+            )}
+          </div>
+        )}
+
+        {mgmtTab === 'TITULOS' && (
+          <div className="divide-y divide-[#0D0D0F]/10 border-2 border-[#0D0D0F] rounded-[10px] overflow-hidden max-h-80 overflow-y-auto">
+            {books.map((book) => (
+              <div key={book.id} className="p-3 bg-white flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-bold text-xs text-[#0D0D0F] truncate">{book.title}</div>
+                  <div className="font-mono-nexo text-[10px] text-[#5A5A66] truncate">
+                    {formatAuthorDisplay(book.author, book.type)} · {book.isbn || 'Sin ISBN'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm(`¿Eliminar el título "${book.title}" del catálogo?`)) {
+                      deleteBook(book.id);
+                    }
+                  }}
+                  className="nexo-btn bg-white text-red-700 border-red-700 px-2.5 py-1 text-xs inline-flex items-center gap-1 hover:bg-red-600 hover:text-white shrink-0"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Eliminar
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Centro de sincronización */}

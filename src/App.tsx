@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import {
   BookOpen,
+  FileText,
   Barcode,
   ShoppingCart,
   MapPin,
@@ -15,6 +16,7 @@ import type { ActiveTab } from './types/domain';
 import { NexoGestionLogo } from './components/NexoGestionLogo';
 import { LoginView } from './components/LoginView';
 import { CatalogView } from './components/CatalogView';
+import { QuotesView } from './components/QuotesView';
 import { ScannerView } from './components/ScannerView';
 import { CartOrdersView } from './components/CartOrdersView';
 import { LocationsView } from './components/LocationsView';
@@ -22,6 +24,7 @@ import { AdminView } from './components/AdminView';
 
 const NAV_ITEMS: Array<{ id: ActiveTab; label: string; shortLabel: string; icon: typeof BookOpen }> = [
   { id: 'catalogo', label: 'Catálogo & Precios', shortLabel: 'Catálogo', icon: BookOpen },
+  { id: 'presupuestos', label: 'Presupuestos', shortLabel: 'Presup.', icon: FileText },
   { id: 'escaner', label: 'Escáner ISBN', shortLabel: 'Escáner', icon: Barcode },
   { id: 'pedidos', label: 'Remitos & Pedidos', shortLabel: 'Remitos', icon: ShoppingCart },
   { id: 'posesion', label: 'Librerías & Autores', shortLabel: 'Posesión', icon: MapPin },
@@ -168,6 +171,7 @@ export default function App() {
 
         <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
           {activeTab === 'catalogo' && <CatalogView />}
+          {activeTab === 'presupuestos' && <QuotesView />}
           {activeTab === 'escaner' && <ScannerView />}
           {activeTab === 'pedidos' && <CartOrdersView />}
           {activeTab === 'posesion' && <LocationsView />}
@@ -176,7 +180,7 @@ export default function App() {
       </div>
 
       {/* Bottom Tab Bar móvil */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0D0D0F] text-white border-t-2 border-[#901D78] pb-[env(safe-area-inset-bottom)] grid grid-cols-5">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0D0D0F] text-white border-t-2 border-[#901D78] pb-[env(safe-area-inset-bottom)] grid grid-cols-6">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;

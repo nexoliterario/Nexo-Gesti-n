@@ -155,6 +155,7 @@ export function printOrderRemito(order: Order) {
 
       <div class="box">
         <strong>Destino / Canal:</strong> ${order.locationName}<br/>
+        <strong>Emitido por:</strong> ${order.createdBy || 'Sistema'}<br/>
         <strong>Condición comercial:</strong> ${
           isStore
             ? `Venta directa nexoliterario.store (${order.split.nexoPct}% Nexo · ${order.split.authorPct}% Autor)`
