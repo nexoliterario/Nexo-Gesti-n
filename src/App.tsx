@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import {
   BookOpen,
   FileText,
@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   LogOut,
   CheckCircle2,
+  Loader2,
 } from 'lucide-react';
 import { useGestionStore } from './store/useGestionStore';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -17,12 +18,26 @@ import type { ActiveTab } from './types/domain';
 import { NexoGestionLogo } from './components/NexoGestionLogo';
 import { LoginView } from './components/LoginView';
 import { CatalogView } from './components/CatalogView';
-import { QuotesView } from './components/QuotesView';
-import { ScannerView } from './components/ScannerView';
-import { CartOrdersView } from './components/CartOrdersView';
-import { SalesView } from './components/SalesView';
-import { LocationsView } from './components/LocationsView';
-import { AdminView } from './components/AdminView';
+
+// Code-splitting: html5-qrcode y vistas secundarias solo se descargan al abrirlas
+const QuotesView = lazy(() =>
+  import('./components/QuotesView').then((m) => ({ default: m.QuotesView }))
+);
+const ScannerView = lazy(() =>
+  import('./components/ScannerView').then((m) => ({ default: m.ScannerView }))
+);
+const CartOrdersView = lazy(() =>
+  import('./components/CartOrdersView').then((m) => ({ default: m.CartOrdersView }))
+);
+const SalesView = lazy(() =>
+  import('./components/SalesView').then((m) => ({ default: m.SalesView }))
+);
+const LocationsView = lazy(() =>
+  import('./components/LocationsView').then((m) => ({ default: m.LocationsView }))
+);
+const AdminView = lazy(() =>
+  import('./components/AdminView').then((m) => ({ default: m.AdminView }))
+);
 
 const NAV_ITEMS: Array<{ id: ActiveTab; label: string; shortLabel: string; icon: typeof BookOpen }> = [
   { id: 'catalogo', label: 'Catálogo & Precios', shortLabel: 'Catálogo', icon: BookOpen },
@@ -177,12 +192,21 @@ export default function App() {
 
         <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
           {activeTab === 'catalogo' && <CatalogView />}
-          {activeTab === 'presupuestos' && <QuotesView />}
-          {activeTab === 'escaner' && <ScannerView />}
-          {activeTab === 'pedidos' && <CartOrdersView />}
-          {activeTab === 'ventas' && <SalesView />}
-          {activeTab === 'posesion' && <LocationsView />}
-          {activeTab === 'admin' && <AdminView />}
+          <Suspense
+            fallback={
+              <div className="nexo-card p-8 flex items-center justify-center gap-2 text-sm text-[#5A5A66]">
+                <Loader2 className="w-4 h-4 animate-spin text-[#901D78]" />
+                <span>Cargando sección...</span>
+              </div>
+            }
+          >
+            {activeTab === 'presupuestos' && <QuotesView />}
+            {activeTab === 'escaner' && <ScannerView />}
+            {activeTab === 'pedidos' && <CartOrdersView />}
+            {activeTab === 'ventas' && <SalesView />}
+            {activeTab === 'posesion' && <LocationsView />}
+            {activeTab === 'admin' && currentUser.role === 'admin' && <AdminView />}
+          </Suspense>
         </main>
       </div>
 

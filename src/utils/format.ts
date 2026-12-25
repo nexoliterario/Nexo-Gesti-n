@@ -73,9 +73,23 @@ export function slugify(text: string): string {
     .replace(/(^-|-$)/g, '');
 }
 
+export function escapeHtml(raw: string | number | undefined | null): string {
+  return String(raw ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function downloadCsv(filename: string, headers: string[], rows: (string | number)[][]) {
   const escapeCell = (value: string | number) => {
-    const str = String(value ?? '');
+    const isNum = typeof value === 'number';
+    let str = String(value ?? '');
+    // Evita inyección de fórmulas en Excel/Sheets sin alterar números negativos
+    if (!isNum && /^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
     if (/[",\n\r;]/.test(str)) {
       return `"${str.replace(/"/g, '""')}"`;
     }
@@ -99,19 +113,30 @@ export function downloadCsv(filename: string, headers: string[], rows: (string |
 export function printOrderRemito(order: Order) {
   const win = window.open('', '_blank', 'width=900,height=720');
   if (!win) return;
+  try {
+    win.opener = null;
+  } catch {
+    // Ignore read-only opener
+  }
 
   const isStore = order.channel === 'STORE';
-  const logoUrl = new URL('nexo-editorial-logo.png', window.location.href).href;
+  const logoUrl = escapeHtml(new URL('nexo-editorial-logo.png', window.location.href).href);
+  const safeNumber = escapeHtml(order.number);
+  const safeStatus = escapeHtml(order.status);
+  const safeLoc = escapeHtml(order.locationName);
+  const safeCreator = escapeHtml(order.createdBy || 'Sistema');
+  const safeNotes = order.notes ? escapeHtml(order.notes) : '';
+
   const rowsHtml = order.items
     .map(
       (item) => `
       <tr>
-        <td style="padding:8px 10px;border-bottom:1px solid #ddd;font-family:monospace;font-size:12px;">${item.isbn || '—'}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid #ddd;font-family:monospace;font-size:12px;">${escapeHtml(item.isbn || '—')}</td>
         <td style="padding:8px 10px;border-bottom:1px solid #ddd;">
-          <strong>${item.title}</strong><br/>
-          <span style="color:#5A5A66;font-size:11px;">${formatAuthorDisplay(item.author, item.type)} · ${item.type}</span>
+          <strong>${escapeHtml(item.title)}</strong><br/>
+          <span style="color:#5A5A66;font-size:11px;">${escapeHtml(formatAuthorDisplay(item.author, item.type))} · ${escapeHtml(item.type)}</span>
         </td>
-        <td style="padding:8px 10px;border-bottom:1px solid #ddd;text-align:center;">${item.quantity}</td>
+        <td style="padding:8px 10px;border-bottom:1px solid #ddd;text-align:center;">${Number(item.quantity) || 0}</td>
         <td style="padding:8px 10px;border-bottom:1px solid #ddd;text-align:right;">${formatARS(item.unitPrice)}</td>
         <td style="padding:8px 10px;border-bottom:1px solid #ddd;text-align:right;font-weight:700;">${formatARS(item.subtotal)}</td>
       </tr>`
@@ -122,7 +147,7 @@ export function printOrderRemito(order: Order) {
   <html lang="es">
     <head>
       <meta charset="UTF-8" />
-      <title>Remito ${order.number} — Nexo Gestión</title>
+      <title>Remito ${safeNumber} — Nexo Gestión</title>
       <style>
         body { font-family: 'Segoe UI', system-ui, sans-serif; color: #1C1C22; margin: 32px; background: #fff; }
         .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #0D0D0F; padding-bottom: 16px; margin-bottom: 20px; }
@@ -147,21 +172,21 @@ export function printOrderRemito(order: Order) {
           <div style="font-size:12px;color:#5A5A66;">Nexo Gestión · Remito de ${isStore ? 'Venta Online (Store)' : 'Consignación a Librería'}</div>
         </div>
         <div class="meta">
-          <div class="badge">${order.number}</div><br/>
-          Fecha: ${formatDateShort(order.date)}<br/>
-          Estado: <strong>${order.status}</strong>
+          <div class="badge">${safeNumber}</div><br/>
+          Fecha: ${escapeHtml(formatDateShort(order.date))}<br/>
+          Estado: <strong>${safeStatus}</strong>
         </div>
       </div>
 
       <div class="box">
-        <strong>Destino / Canal:</strong> ${order.locationName}<br/>
-        <strong>Emitido por:</strong> ${order.createdBy || 'Sistema'}<br/>
+        <strong>Destino / Canal:</strong> ${safeLoc}<br/>
+        <strong>Emitido por:</strong> ${safeCreator}<br/>
         <strong>Condición comercial:</strong> ${
           isStore
             ? `Venta directa nexoliterario.store (${order.split.nexoPct}% Nexo · ${order.split.authorPct}% Autor)`
             : `Consignación (${order.split.bookstorePct}% Librería · ${order.split.nexoPct}% Nexo · ${order.split.authorPct}% Autor)`
         }
-        ${order.notes ? `<br/><strong>Notas:</strong> ${order.notes}` : ''}
+        ${safeNotes ? `<br/><strong>Notas:</strong> ${safeNotes}` : ''}
       </div>
 
       <table>
@@ -187,7 +212,7 @@ export function printOrderRemito(order: Order) {
 
       <div class="sign">
         <div class="sign-line">Entrega · Nexo Editorial</div>
-        <div class="sign-line">Recibe conforme · ${order.locationName}</div>
+        <div class="sign-line">Recibe conforme · ${safeLoc}</div>
       </div>
 
       <script>

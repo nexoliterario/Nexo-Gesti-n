@@ -285,9 +285,9 @@ export async function pushMovementToSupabase(mov: Movement): Promise<string | nu
   return null;
 }
 
-export async function pushLocationToSupabase(loc: Location) {
-  if (!supabase) return;
-  await supabase.from('locations').upsert({
+export async function pushLocationToSupabase(loc: Location): Promise<string | null> {
+  if (!supabase) return null;
+  const { error } = await supabase.from('locations').upsert({
     id: loc.id,
     name: loc.name,
     is_depot: loc.isDepot,
@@ -301,11 +301,13 @@ export async function pushLocationToSupabase(loc: Location) {
     author_pct: loc.defaultSplit.authorPct,
     active: loc.active,
   });
+  if (error) console.error('pushLocationToSupabase error:', error.message);
+  return error?.message || null;
 }
 
-export async function pushPriceHistoryToSupabase(ph: PriceHistoryEntry) {
-  if (!supabase) return;
-  await supabase.from('price_history').insert({
+export async function pushPriceHistoryToSupabase(ph: PriceHistoryEntry): Promise<string | null> {
+  if (!supabase) return null;
+  const { error } = await supabase.from('price_history').insert({
     book_id: ph.bookId,
     book_title: ph.bookTitle,
     previous_price: ph.previousPrice,
@@ -313,11 +315,13 @@ export async function pushPriceHistoryToSupabase(ph: PriceHistoryEntry) {
     reason: ph.reason || null,
     user_email: ph.userEmail,
   });
+  if (error) console.error('pushPriceHistoryToSupabase error:', error.message);
+  return error?.message || null;
 }
 
-export async function pushOrderToSupabase(order: Order) {
-  if (!supabase) return;
-  const { data } = await supabase
+export async function pushOrderToSupabase(order: Order): Promise<string | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase
     .from('orders')
     .insert({
       number: order.number,
@@ -340,8 +344,13 @@ export async function pushOrderToSupabase(order: Order) {
     .select('id')
     .single();
 
+  if (error) {
+    console.error('pushOrderToSupabase error:', error.message);
+    return error.message;
+  }
+
   if (data?.id && order.items.length > 0) {
-    await supabase.from('order_items').insert(
+    const { error: itemsErr } = await supabase.from('order_items').insert(
       order.items.map((it) => ({
         order_id: data.id,
         book_id: it.bookId,
@@ -357,12 +366,17 @@ export async function pushOrderToSupabase(order: Order) {
         author_amount: it.authorAmount,
       }))
     );
+    if (itemsErr) {
+      console.error('pushOrderToSupabase items error:', itemsErr.message);
+      return itemsErr.message;
+    }
   }
+  return null;
 }
 
-export async function pushAuthorizedUserToSupabase(user: AuthorizedUser) {
-  if (!supabase) return;
-  await supabase.from('authorized_users').upsert(
+export async function pushAuthorizedUserToSupabase(user: AuthorizedUser): Promise<string | null> {
+  if (!supabase) return null;
+  const { error } = await supabase.from('authorized_users').upsert(
     {
       email: user.email.toLowerCase(),
       name: user.name,
@@ -371,26 +385,34 @@ export async function pushAuthorizedUserToSupabase(user: AuthorizedUser) {
     },
     { onConflict: 'email' }
   );
+  if (error) console.error('pushAuthorizedUserToSupabase error:', error.message);
+  return error?.message || null;
 }
 
-export async function deleteBookFromSupabase(bookId: string) {
-  if (!supabase) return;
-  await supabase.from('books').delete().eq('id', bookId);
+export async function deleteBookFromSupabase(bookId: string): Promise<string | null> {
+  if (!supabase) return null;
+  const { error } = await supabase.from('books').delete().eq('id', bookId);
+  if (error) console.error('deleteBookFromSupabase error:', error.message);
+  return error?.message || null;
 }
 
-export async function deleteLocationFromSupabase(locationId: string) {
-  if (!supabase) return;
-  await supabase.from('locations').delete().eq('id', locationId);
+export async function deleteLocationFromSupabase(locationId: string): Promise<string | null> {
+  if (!supabase) return null;
+  const { error } = await supabase.from('locations').delete().eq('id', locationId);
+  if (error) console.error('deleteLocationFromSupabase error:', error.message);
+  return error?.message || null;
 }
 
-export async function deleteOrderFromSupabase(order: Order) {
-  if (!supabase) return;
-  await supabase.from('orders').delete().eq('number', order.number);
+export async function deleteOrderFromSupabase(order: Order): Promise<string | null> {
+  if (!supabase) return null;
+  const { error } = await supabase.from('orders').delete().eq('number', order.number);
+  if (error) console.error('deleteOrderFromSupabase error:', error.message);
+  return error?.message || null;
 }
 
-export async function updateOrderInSupabase(order: Order) {
-  if (!supabase) return;
-  await supabase
+export async function updateOrderInSupabase(order: Order): Promise<string | null> {
+  if (!supabase) return null;
+  const { error } = await supabase
     .from('orders')
     .update({
       status: order.status,
@@ -398,4 +420,6 @@ export async function updateOrderInSupabase(order: Order) {
       updated_at: order.updatedAt,
     })
     .eq('number', order.number);
+  if (error) console.error('updateOrderInSupabase error:', error.message);
+  return error?.message || null;
 }
