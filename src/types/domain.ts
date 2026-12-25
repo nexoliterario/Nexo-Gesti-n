@@ -169,5 +169,6 @@ export type ActiveTab =
   | 'presupuestos'
   | 'escaner'
   | 'pedidos'
+  | 'ventas'
   | 'posesion'
   | 'admin';

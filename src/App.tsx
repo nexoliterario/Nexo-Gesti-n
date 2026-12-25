@@ -4,6 +4,7 @@ import {
   FileText,
   Barcode,
   ShoppingCart,
+  BadgeDollarSign,
   MapPin,
   ShieldCheck,
   LogOut,
@@ -19,6 +20,7 @@ import { CatalogView } from './components/CatalogView';
 import { QuotesView } from './components/QuotesView';
 import { ScannerView } from './components/ScannerView';
 import { CartOrdersView } from './components/CartOrdersView';
+import { SalesView } from './components/SalesView';
 import { LocationsView } from './components/LocationsView';
 import { AdminView } from './components/AdminView';
 
@@ -27,6 +29,7 @@ const NAV_ITEMS: Array<{ id: ActiveTab; label: string; shortLabel: string; icon:
   { id: 'presupuestos', label: 'Presupuestos', shortLabel: 'Presup.', icon: FileText },
   { id: 'escaner', label: 'Escáner ISBN', shortLabel: 'Escáner', icon: Barcode },
   { id: 'pedidos', label: 'Remitos & Pedidos', shortLabel: 'Remitos', icon: ShoppingCart },
+  { id: 'ventas', label: 'Ventas', shortLabel: 'Ventas', icon: BadgeDollarSign },
   { id: 'posesion', label: 'Librerías & Autores', shortLabel: 'Posesión', icon: MapPin },
   { id: 'admin', label: 'Admin & Sync', shortLabel: 'Admin', icon: ShieldCheck },
 ];
@@ -177,6 +180,7 @@ export default function App() {
           {activeTab === 'presupuestos' && <QuotesView />}
           {activeTab === 'escaner' && <ScannerView />}
           {activeTab === 'pedidos' && <CartOrdersView />}
+          {activeTab === 'ventas' && <SalesView />}
           {activeTab === 'posesion' && <LocationsView />}
           {activeTab === 'admin' && <AdminView />}
         </main>
@@ -185,7 +189,11 @@ export default function App() {
       {/* Bottom Tab Bar móvil */}
       <nav
         className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0D0D0F] text-white border-t-2 border-[#901D78] pb-[env(safe-area-inset-bottom)] grid ${
-          visibleNavItems.length === 6 ? 'grid-cols-6' : 'grid-cols-5'
+          visibleNavItems.length >= 7
+            ? 'grid-cols-7'
+            : visibleNavItems.length === 6
+            ? 'grid-cols-6'
+            : 'grid-cols-5'
         }`}
       >
         {visibleNavItems.map((item) => {

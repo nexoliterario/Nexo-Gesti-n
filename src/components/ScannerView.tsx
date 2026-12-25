@@ -9,13 +9,12 @@ import {
   Plus,
   Search,
   BookOpen,
+  X,
 } from 'lucide-react';
 import { IsbnBarcodeReader } from './IsbnBarcodeReader';
 import { useGestionStore } from '../store/useGestionStore';
-import type { BookType } from '../types/domain';
+import type { Book, BookType } from '../types/domain';
 import { formatARS, formatAuthorDisplay, normalizeIsbn, playScanBeep } from '../utils/format';
-
-type ScanMode = 'ASIGNAR' | 'INVENTARIO' | 'CARRITO';
 
 export function ScannerView() {
   const books = useGestionStore((s) => s.books);
@@ -24,25 +23,25 @@ export function ScannerView() {
   const addToCart = useGestionStore((s) => s.addToCart);
   const assignBookIsbn = useGestionStore((s) => s.assignBookIsbn);
   const upsertBook = useGestionStore((s) => s.upsertBook);
+  const setActiveTab = useGestionStore((s) => s.setActiveTab);
   const showToast = useGestionStore((s) => s.showToast);
 
   const booksWithoutIsbn = useMemo(() => books.filter((b) => !b.isbn), [books]);
   const assignedCount = books.length - booksWithoutIsbn.length;
   const progressPct = books.length ? Math.round((assignedCount / books.length) * 100) : 0;
 
-  const [mode, setMode] = useState<ScanMode>(assignedCount === 0 ? 'ASIGNAR' : 'INVENTARIO');
   const [cameraOpen, setCameraOpen] = useState(false);
   const [manualIsbn, setManualIsbn] = useState('');
   const [lastCode, setLastCode] = useState('');
 
-  // Paso 2 cuando se escanea un ISBN que no existe todavía
+  // Modal cuando SÍ se reconoce el libro
+  const [foundBook, setFoundBook] = useState<Book | null>(null);
+  const [foundQty, setFoundQty] = useState(1);
+
+  // Modal cuando NO se reconoce el ISBN
   const [pendingIsbn, setPendingIsbn] = useState('');
   const [pendingChoice, setPendingChoice] = useState<'EXISTENTE' | 'NUEVO'>('EXISTENTE');
-  const [alsoAddStock, setAlsoAddStock] = useState(true);
-
-  // Opción A: vincular a libro existente
   const [linkSearch, setLinkSearch] = useState('');
-  const [linkBookId, setLinkBookId] = useState('');
 
   // Opción B: crear libro nuevo
   const [newTitle, setNewTitle] = useState('');
@@ -75,11 +74,11 @@ export function ScannerView() {
     );
   }, []);
 
-  const filteredExistingBooks = useMemo(() => {
+  const matchingBooks = useMemo(() => {
     const q = linkSearch.trim().toLowerCase();
-    const pool = [...books].sort((a, b) => Number(Boolean(a.isbn)) - Number(Boolean(b.isbn)));
-    if (!q) return pool;
-    return pool.filter(
+    const sorted = [...books].sort((a, b) => Number(Boolean(a.isbn)) - Number(Boolean(b.isbn)));
+    if (!q) return sorted.slice(0, 20);
+    return sorted.filter(
       (b) =>
         b.title.toLowerCase().includes(q) ||
         b.author.toLowerCase().includes(q) ||
@@ -95,60 +94,58 @@ export function ScannerView() {
 
       const found = books.find((b) => b.isbn && normalizeIsbn(b.isbn) === code);
 
-      // Si ya existe en el catálogo:
       if (found) {
+        playScanBeep(true);
+        setCameraOpen(false);
         setPendingIsbn('');
-        if (mode === 'CARRITO') {
-          addToCart(found.id, 1);
-          pushRecent(code, found.title, 'Sumado al remito (+1)');
-        } else if (mode === 'INVENTARIO') {
-          adjustDepotStock(found.id, 1, 'INGRESO', 'Escáner ISBN (+1)');
-          showToast(`+1 en Depósito Nexo: ${found.title}`);
-          pushRecent(code, found.title, '+1 stock Depósito Nexo');
-        } else {
-          playScanBeep(true);
-          showToast(`Ese ISBN ya pertenece a "${found.title}"`, 'info');
-          pushRecent(code, found.title, 'Ya vinculado');
-        }
+        setFoundBook(found);
+        setFoundQty(1);
         return;
       }
 
-      // Si NO existe todavía: abrimos el paso 2 (Elegir existente o nuevo)
       playScanBeep(false);
+      setCameraOpen(false);
+      setFoundBook(null);
       setPendingIsbn(code);
       setPendingChoice('EXISTENTE');
       setLinkSearch('');
-      setLinkBookId('');
       setNewTitle('');
       setNewAuthor('');
       setNewType('NEXO');
       setNewGenre('');
       setNewPrice('');
       setNewStock('1');
-      showToast(`ISBN ${code} listo: elegí libro existente o nuevo`, 'info');
     },
-    [books, mode, addToCart, adjustDepotStock, showToast, pushRecent]
+    [books]
   );
 
-  const handleAssignExisting = () => {
-    if (!pendingIsbn || !linkBookId) return;
-    const target = books.find((b) => b.id === linkBookId);
-    if (!target) return;
+  const handleFoundToInventory = (goToCatalog: boolean) => {
+    if (!foundBook) return;
+    const qty = Math.max(1, foundQty);
+    adjustDepotStock(foundBook.id, qty, 'INGRESO', 'Escáner ISBN');
+    showToast(`+${qty} en Depósito Nexo: ${foundBook.title}`);
+    pushRecent(foundBook.isbn, foundBook.title, `+${qty} stock Depósito Nexo`);
+    setFoundBook(null);
+    if (goToCatalog) setActiveTab('catalogo');
+  };
 
-    assignBookIsbn(target.id, pendingIsbn);
-    if (mode === 'CARRITO') {
-      addToCart(target.id, 1);
-      pushRecent(pendingIsbn, target.title, 'ISBN asignado + sumado al remito');
-    } else if (alsoAddStock || mode === 'INVENTARIO') {
-      adjustDepotStock(target.id, 1, 'INGRESO', 'Alta de ISBN (+1)');
-      pushRecent(pendingIsbn, target.title, 'ISBN asignado + 1 stock');
-    } else {
-      pushRecent(pendingIsbn, target.title, 'ISBN asignado');
-    }
+  const handleFoundToRemito = () => {
+    if (!foundBook) return;
+    const qty = Math.max(1, foundQty);
+    addToCart(foundBook.id, qty);
+    pushRecent(foundBook.isbn, foundBook.title, `Sumado al remito (+${qty})`);
+    setFoundBook(null);
+    setActiveTab('pedidos');
+  };
 
+  const handlePickExistingBook = (book: Book) => {
+    if (!pendingIsbn) return;
+    assignBookIsbn(book.id, pendingIsbn);
+    pushRecent(pendingIsbn, book.title, 'ISBN asignado');
     setPendingIsbn('');
-    setLinkBookId('');
-    setLinkSearch('');
+    // Abre directamente la ventana de acciones para ese libro
+    setFoundBook({ ...book, isbn: pendingIsbn });
+    setFoundQty(1);
   };
 
   const handleCreateNewBook = () => {
@@ -166,15 +163,9 @@ export function ScannerView() {
       minStock: 3,
     });
 
-    // Buscar el ID generado por slugify para sumar stock/remito
     const created = useGestionStore.getState().books.find((b) => b.isbn === pendingIsbn);
-    if (created) {
-      if (initialQty > 0) {
-        adjustDepotStock(created.id, initialQty, 'INGRESO', 'Alta de libro nuevo desde escáner');
-      }
-      if (mode === 'CARRITO') {
-        addToCart(created.id, 1);
-      }
+    if (created && initialQty > 0) {
+      adjustDepotStock(created.id, initialQty, 'INGRESO', 'Alta de libro nuevo desde escáner');
     }
 
     pushRecent(
@@ -188,50 +179,18 @@ export function ScannerView() {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
       <div className="lg:col-span-7 space-y-4">
-        {/* Paso 1: Escaneo */}
         <div className="nexo-card p-4 sm:p-5 space-y-4">
-          <div className="space-y-3">
-            <div>
-              <div className="font-mono-nexo text-[10px] uppercase text-[#901D78] font-bold">
-                Paso 1 · Escaneá primero el código de barras
-              </div>
-              <h2 className="font-display text-xl font-bold text-[#0D0D0F]">
-                Lector de código de barras ISBN
-              </h2>
+          <div>
+            <div className="font-mono-nexo text-[10px] uppercase text-[#901D78] font-bold">
+              PC (USB) y Móvil (Cámara)
             </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <button
-                type="button"
-                onClick={() => setMode('ASIGNAR')}
-                className={`nexo-btn px-2 py-2 text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 ${
-                  mode === 'ASIGNAR' ? 'nexo-btn-yellow' : 'bg-white text-[#0D0D0F]'
-                }`}
-              >
-                <Link2 className="w-4 h-4 shrink-0" />
-                <span>Asignar ISBN</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('INVENTARIO')}
-                className={`nexo-btn px-2 py-2 text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 ${
-                  mode === 'INVENTARIO' ? 'nexo-btn-primary' : 'bg-white text-[#0D0D0F]'
-                }`}
-              >
-                <PackagePlus className="w-4 h-4 shrink-0" />
-                <span>Inventariar</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('CARRITO')}
-                className={`nexo-btn px-2 py-2 text-xs flex flex-col sm:flex-row items-center justify-center gap-1.5 ${
-                  mode === 'CARRITO' ? 'nexo-btn-dark' : 'bg-white text-[#0D0D0F]'
-                }`}
-              >
-                <ShoppingCart className="w-4 h-4 shrink-0" />
-                <span>Remito</span>
-              </button>
-            </div>
+            <h2 className="font-display text-xl font-bold text-[#0D0D0F]">
+              Escáner de código de barras ISBN
+            </h2>
+            <p className="text-xs text-[#5A5A66] mt-0.5">
+              Escaneá el libro: si ya existe te lleva a <strong>Inventario</strong> o a un{' '}
+              <strong>Remito nuevo</strong>; si es nuevo te deja vincularlo o cargarlo ahí mismo.
+            </p>
           </div>
 
           {/* Barra de progreso */}
@@ -253,7 +212,7 @@ export function ScannerView() {
           {/* Entrada USB / Manual */}
           <div className="space-y-1.5">
             <label className="block font-mono-nexo text-[10px] uppercase text-[#5A5A66]">
-              Escribí el ISBN o escaneá con lector láser USB (confirma con Enter)
+              Escribí el ISBN o escaneá con lector láser USB (Enter)
             </label>
             <div className="flex gap-2">
               <div className="relative flex-1">
@@ -279,7 +238,7 @@ export function ScannerView() {
                 }}
                 className="nexo-btn nexo-btn-dark px-4 py-2 text-xs"
               >
-                Escanear
+                Buscar
               </button>
             </div>
           </div>
@@ -287,7 +246,7 @@ export function ScannerView() {
           {/* Cámara móvil */}
           {cameraOpen ? (
             <IsbnBarcodeReader
-              continuous
+              continuous={false}
               onDetected={handleIsbn}
               onCancel={() => setCameraOpen(false)}
             />
@@ -298,181 +257,13 @@ export function ScannerView() {
               className="w-full nexo-btn nexo-btn-primary py-3.5 px-4 text-sm flex items-center justify-center gap-2"
             >
               <Camera className="w-5 h-5" />
-              Activar cámara en modo ráfaga
+              Activar cámara para escanear ISBN
             </button>
           )}
         </div>
-
-        {/* Paso 2: Elegir si es libro existente o nuevo */}
-        {pendingIsbn && (
-          <div className="nexo-card p-4 sm:p-5 bg-[#F7EAF4] border-[#901D78] space-y-4">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="font-mono-nexo text-[10px] uppercase font-bold text-[#901D78]">
-                  Paso 2 · Código escaneado sin asignar
-                </div>
-                <div className="font-display text-lg font-bold text-[#0D0D0F] font-mono-nexo">
-                  {pendingIsbn}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPendingIsbn('')}
-                className="nexo-btn bg-white px-2.5 py-1 text-xs"
-              >
-                Cancelar
-              </button>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setPendingChoice('EXISTENTE')}
-                className={`nexo-btn py-2.5 px-3 text-xs flex items-center justify-center gap-1.5 ${
-                  pendingChoice === 'EXISTENTE' ? 'nexo-btn-primary' : 'bg-white text-[#0D0D0F]'
-                }`}
-              >
-                <BookOpen className="w-4 h-4" />
-                Libro existente
-              </button>
-              <button
-                type="button"
-                onClick={() => setPendingChoice('NUEVO')}
-                className={`nexo-btn py-2.5 px-3 text-xs flex items-center justify-center gap-1.5 ${
-                  pendingChoice === 'NUEVO' ? 'nexo-btn-yellow' : 'bg-white text-[#0D0D0F]'
-                }`}
-              >
-                <Plus className="w-4 h-4" />
-                Libro nuevo
-              </button>
-            </div>
-
-            {pendingChoice === 'EXISTENTE' ? (
-              <div className="space-y-3">
-                <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-[#5A5A66] absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    value={linkSearch}
-                    onChange={(e) => setLinkSearch(e.target.value)}
-                    placeholder="Buscar título o autor..."
-                    className="w-full nexo-input pl-8 pr-3 py-2 text-xs"
-                  />
-                </div>
-                <select
-                  value={linkBookId}
-                  onChange={(e) => setLinkBookId(e.target.value)}
-                  className="w-full nexo-input px-3 py-2.5 text-sm font-bold"
-                >
-                  <option value="">Elegí el título...</option>
-                  {filteredExistingBooks.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {b.title} — {formatAuthorDisplay(b.author, b.type)}{' '}
-                      {b.isbn ? `(ya tiene: ${b.isbn})` : '(sin ISBN)'}
-                    </option>
-                  ))}
-                </select>
-                {mode === 'ASIGNAR' && (
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#0D0D0F] cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={alsoAddStock}
-                      onChange={(e) => setAlsoAddStock(e.target.checked)}
-                      className="accent-[#901D78]"
-                    />
-                    También sumar +1 al stock de Depósito Nexo
-                  </label>
-                )}
-                <button
-                  type="button"
-                  disabled={!linkBookId}
-                  onClick={handleAssignExisting}
-                  className="w-full nexo-btn nexo-btn-primary py-2.5 px-4 text-sm flex items-center justify-center gap-2"
-                >
-                  <Link2 className="w-4 h-4" />
-                  Asignar ISBN al libro elegido
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-2.5 text-sm">
-                <div>
-                  <label className="block font-mono-nexo text-[10px] uppercase mb-1">Título *</label>
-                  <input
-                    value={newTitle}
-                    onChange={(e) => setNewTitle(e.target.value)}
-                    placeholder="Ej: Nombre del libro"
-                    className="w-full nexo-input px-3 py-2"
-                  />
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="block font-mono-nexo text-[10px] uppercase mb-1">Autor</label>
-                    <input
-                      value={newAuthor}
-                      onChange={(e) => setNewAuthor(e.target.value)}
-                      placeholder="Nombre y apellido"
-                      className="w-full nexo-input px-3 py-2"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-mono-nexo text-[10px] uppercase mb-1">Tipo</label>
-                    <select
-                      value={newType}
-                      onChange={(e) => setNewType(e.target.value as BookType)}
-                      className="w-full nexo-input px-3 py-2"
-                    >
-                      <option value="NEXO">NEXO</option>
-                      <option value="SOLO DISTRIBUCION">SOLO DISTRIBUCION</option>
-                    </select>
-                  </div>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block font-mono-nexo text-[10px] uppercase mb-1">Género</label>
-                    <input
-                      value={newGenre}
-                      onChange={(e) => setNewGenre(e.target.value)}
-                      placeholder="Novela..."
-                      className="w-full nexo-input px-2.5 py-2 text-xs"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-mono-nexo text-[10px] uppercase mb-1">Precio PVP</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={newPrice}
-                      onChange={(e) => setNewPrice(e.target.value)}
-                      placeholder="25000"
-                      className="w-full nexo-input px-2.5 py-2 text-xs font-mono-nexo"
-                    />
-                  </div>
-                  <div>
-                    <label className="block font-mono-nexo text-[10px] uppercase mb-1">Stock inicial</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={newStock}
-                      onChange={(e) => setNewStock(e.target.value)}
-                      className="w-full nexo-input px-2.5 py-2 text-xs font-mono-nexo"
-                    />
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={!newTitle.trim()}
-                  onClick={handleCreateNewBook}
-                  className="w-full nexo-btn nexo-btn-yellow py-2.5 px-4 text-sm flex items-center justify-center gap-2 mt-1"
-                >
-                  <Plus className="w-4 h-4" />
-                  Cargar libro nuevo con este ISBN
-                </button>
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
-      {/* Historial de escaneo */}
+      {/* Columna derecha */}
       <div className="lg:col-span-5 space-y-4">
         <div className="nexo-card-dark p-4">
           <div className="font-mono-nexo text-[10px] uppercase text-[#F5D000]">Estado rápido</div>
@@ -522,30 +313,306 @@ export function ScannerView() {
             </div>
           )}
         </div>
+      </div>
 
-        {/* Libros con stock actual */}
-        <div className="nexo-card p-4 space-y-2">
-          <h3 className="font-display font-bold text-xs uppercase text-[#5A5A66]">
-            Libros con stock actual en Depósito
-          </h3>
-          <div className="space-y-1.5 max-h-[200px] overflow-y-auto">
-            {books
-              .filter((b) => getDepotStock(b.id) > 0)
-              .slice(0, 8)
-              .map((b) => (
-                <div
-                  key={b.id}
-                  className="flex items-center justify-between text-xs py-1 border-b border-[#0D0D0F]/10 last:border-none"
-                >
-                  <span className="truncate font-medium">{b.title}</span>
-                  <span className="font-mono-nexo text-[#901D78] font-bold ml-2">
-                    {getDepotStock(b.id)} u. · {formatARS(b.price)}
-                  </span>
+      {/* VENTANA FLOTANTE 1: Libro RECONOCIDO */}
+      {foundBook && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0D0D0F]/70 flex items-center justify-center p-4"
+          onClick={() => setFoundBook(null)}
+        >
+          <div
+            className="nexo-card-cream w-full max-w-md p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                {foundBook.coverUrl ? (
+                  <img
+                    src={foundBook.coverUrl}
+                    alt={foundBook.title}
+                    className="w-12 h-16 rounded-[6px] border-2 border-[#0D0D0F] object-cover shrink-0 bg-[#EAE5D7]"
+                  />
+                ) : (
+                  <div className="w-12 h-16 rounded-[6px] border-2 border-[#0D0D0F] bg-[#EAE5D7] flex items-center justify-center shrink-0 font-display text-xs font-bold text-[#5A5A66]">
+                    {foundBook.title.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <div className="font-mono-nexo text-[10px] uppercase font-bold text-[#901D78]">
+                    Libro reconocido ✓
+                  </div>
+                  <h3 className="font-display text-lg font-bold text-[#0D0D0F] leading-snug">
+                    {foundBook.title}
+                  </h3>
+                  <p className="text-xs text-[#5A5A66]">
+                    {formatAuthorDisplay(foundBook.author, foundBook.type)} · {formatARS(foundBook.price)}
+                  </p>
+                  <p className="font-mono-nexo text-[10px] text-[#0D0D0F] mt-1">
+                    ISBN: {foundBook.isbn} · Stock Depósito: <strong>{getDepotStock(foundBook.id)} u.</strong>
+                  </p>
                 </div>
-              ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setFoundBook(null)}
+                className="nexo-icon-btn p-1.5 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between p-3 rounded-[8px] bg-white border-2 border-[#0D0D0F]">
+              <span className="text-xs font-bold text-[#0D0D0F]">Cantidad</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFoundQty((q) => Math.max(1, q - 1))}
+                  className="nexo-icon-btn w-8 h-8 flex items-center justify-center font-bold"
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  min={1}
+                  value={foundQty}
+                  onChange={(e) => setFoundQty(Math.max(1, Number(e.target.value) || 1))}
+                  className="nexo-input w-16 px-2 py-1 text-center font-mono-nexo font-bold"
+                />
+                <button
+                  type="button"
+                  onClick={() => setFoundQty((q) => q + 1)}
+                  className="nexo-icon-btn w-8 h-8 flex items-center justify-center font-bold"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => handleFoundToInventory(false)}
+                className="w-full nexo-btn nexo-btn-primary py-3 px-4 text-sm flex items-center justify-center gap-2"
+              >
+                <PackagePlus className="w-4 h-4" />
+                Sumar +{foundQty} al inventario (Depósito Nexo)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleFoundToInventory(true)}
+                className="w-full nexo-btn bg-white text-[#0D0D0F] py-2.5 px-4 text-xs flex items-center justify-center gap-2"
+              >
+                <BookOpen className="w-4 h-4" />
+                Sumar +{foundQty} e ir a Catálogo
+              </button>
+              <button
+                type="button"
+                onClick={handleFoundToRemito}
+                className="w-full nexo-btn nexo-btn-yellow py-3 px-4 text-sm flex items-center justify-center gap-2"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                Sumar +{foundQty} y abrir Remito nuevo
+              </button>
+            </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {/* VENTANA FLOTANTE 2: ISBN NO RECONOCIDO (Existente o Nuevo) */}
+      {pendingIsbn && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0D0D0F]/70 flex items-center justify-center p-4"
+          onClick={() => setPendingIsbn('')}
+        >
+          <div
+            className="nexo-card-cream w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header fijo */}
+            <div className="p-4 border-b-2 border-[#0D0D0F] bg-[#F4F1E8] flex items-start justify-between gap-2 shrink-0">
+              <div>
+                <div className="font-mono-nexo text-[10px] uppercase font-bold text-[#901D78]">
+                  Código ISBN no encontrado
+                </div>
+                <h3 className="font-display font-mono-nexo text-lg font-bold text-[#0D0D0F]">
+                  {pendingIsbn}
+                </h3>
+                <p className="text-xs text-[#5A5A66]">
+                  ¿Es para un libro existente o para cargar uno nuevo?
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPendingIsbn('')}
+                className="nexo-icon-btn p-1.5 shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Tabs Existente / Nuevo */}
+            <div className="p-3 border-b border-[#0D0D0F]/15 bg-white grid grid-cols-2 gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPendingChoice('EXISTENTE')}
+                className={`nexo-btn py-2.5 px-3 text-xs flex items-center justify-center gap-1.5 ${
+                  pendingChoice === 'EXISTENTE' ? 'nexo-btn-primary' : 'bg-white text-[#0D0D0F]'
+                }`}
+              >
+                <BookOpen className="w-4 h-4" />
+                Libro existente
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingChoice('NUEVO')}
+                className={`nexo-btn py-2.5 px-3 text-xs flex items-center justify-center gap-1.5 ${
+                  pendingChoice === 'NUEVO' ? 'nexo-btn-yellow' : 'bg-white text-[#0D0D0F]'
+                }`}
+              >
+                <Plus className="w-4 h-4" />
+                Libro nuevo
+              </button>
+            </div>
+
+            {/* Body scrolleable */}
+            <div className="p-4 overflow-y-auto flex-1">
+              {pendingChoice === 'EXISTENTE' ? (
+                <div className="space-y-3">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-[#5A5A66] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      autoFocus
+                      value={linkSearch}
+                      onChange={(e) => setLinkSearch(e.target.value)}
+                      placeholder="Escribí parte del título o autor..."
+                      className="w-full nexo-input pl-9 pr-3 py-2.5 text-sm"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    {matchingBooks.length === 0 ? (
+                      <div className="p-5 text-center text-xs text-[#5A5A66] bg-white rounded-[8px] border-2 border-dashed border-[#0D0D0F]/20">
+                        No encontramos coincidencias. Probá otra palabra o elegí{' '}
+                        <strong>Libro nuevo</strong>.
+                      </div>
+                    ) : (
+                      matchingBooks.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => handlePickExistingBook(b)}
+                          className="w-full text-left p-3 rounded-[10px] bg-white border-2 border-[#0D0D0F] hover:bg-[#F7EAF4] hover:border-[#901D78] transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <div className="font-display font-bold text-sm text-[#0D0D0F] truncate">
+                              {b.title}
+                            </div>
+                            <div className="text-[11px] text-[#5A5A66] truncate">
+                              {formatAuthorDisplay(b.author, b.type)} · {formatARS(b.price)}
+                            </div>
+                          </div>
+                          <span className="shrink-0 font-mono-nexo text-[10px] font-bold px-2 py-1 rounded bg-[#901D78] text-white inline-flex items-center gap-1">
+                            <Link2 className="w-3 h-3" />
+                            Asignar
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3 text-sm">
+                  <div>
+                    <label className="block font-mono-nexo text-[10px] uppercase mb-1">
+                      Título *
+                    </label>
+                    <input
+                      autoFocus
+                      value={newTitle}
+                      onChange={(e) => setNewTitle(e.target.value)}
+                      placeholder="Nombre del libro"
+                      className="w-full nexo-input px-3 py-2"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block font-mono-nexo text-[10px] uppercase mb-1">
+                        Autor
+                      </label>
+                      <input
+                        value={newAuthor}
+                        onChange={(e) => setNewAuthor(e.target.value)}
+                        placeholder="Nombre y apellido"
+                        className="w-full nexo-input px-3 py-2"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-mono-nexo text-[10px] uppercase mb-1">
+                        Tipo
+                      </label>
+                      <select
+                        value={newType}
+                        onChange={(e) => setNewType(e.target.value as BookType)}
+                        className="w-full nexo-input px-3 py-2"
+                      >
+                        <option value="NEXO">NEXO</option>
+                        <option value="SOLO DISTRIBUCION">SOLO DISTRIBUCION</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block font-mono-nexo text-[10px] uppercase mb-1">
+                        Género
+                      </label>
+                      <input
+                        value={newGenre}
+                        onChange={(e) => setNewGenre(e.target.value)}
+                        placeholder="Novela..."
+                        className="w-full nexo-input px-2.5 py-2 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-mono-nexo text-[10px] uppercase mb-1">
+                        Precio PVP
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={newPrice}
+                        onChange={(e) => setNewPrice(e.target.value)}
+                        placeholder="25000"
+                        className="w-full nexo-input px-2.5 py-2 text-xs font-mono-nexo"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-mono-nexo text-[10px] uppercase mb-1">
+                        Stock inicial
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={newStock}
+                        onChange={(e) => setNewStock(e.target.value)}
+                        className="w-full nexo-input px-2.5 py-2 text-xs font-mono-nexo"
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!newTitle.trim()}
+                    onClick={handleCreateNewBook}
+                    className="w-full nexo-btn nexo-btn-yellow py-3 px-4 text-sm flex items-center justify-center gap-2 mt-1"
+                  >
+                    <Plus className="w-4 h-4" />
+                    Cargar libro nuevo con este ISBN
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

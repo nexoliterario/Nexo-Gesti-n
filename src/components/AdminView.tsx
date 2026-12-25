@@ -41,7 +41,9 @@ export function AdminView() {
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('operador');
-  const [mgmtTab, setMgmtTab] = useState<'REMITOS' | 'PRESUPUESTOS' | 'MOVIMIENTOS' | 'LIBRERIAS' | 'TITULOS'>('REMITOS');
+  const [mgmtTab, setMgmtTab] = useState<'REMITOS' | 'REPORTE' | 'PRESUPUESTOS' | 'MOVIMIENTOS' | 'LIBRERIAS' | 'TITULOS'>('REMITOS');
+  const [reportMonth, setReportMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [reportOrigin, setReportOrigin] = useState('ALL');
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [editOrderNotes, setEditOrderNotes] = useState('');
   const [editOrderStatus, setEditOrderStatus] = useState<OrderStatus>('CONFIRMADO');
@@ -78,6 +80,86 @@ export function AdminView() {
       return true;
     });
   }, [movements, logDate, logUser, logLocation, logBook]);
+
+  const filteredReportOrders = useMemo(() => {
+    return orders.filter((o) => {
+      if (o.status !== 'LIQUIDADO') return false;
+      if (reportMonth && !o.date.startsWith(reportMonth)) return false;
+      if (reportOrigin === 'STORE') return o.channel === 'STORE';
+      if (reportOrigin !== 'ALL') return o.locationId === reportOrigin;
+      return true;
+    });
+  }, [orders, reportMonth, reportOrigin]);
+
+  const reportSummary = useMemo(() => {
+    const units = filteredReportOrders.reduce((s, o) => s + o.totalUnits, 0);
+    const pvp = filteredReportOrders.reduce((s, o) => s + o.pvpTotal, 0);
+    const bookstore = filteredReportOrders.reduce((s, o) => s + o.bookstoreTotal, 0);
+    const nexo = filteredReportOrders.reduce((s, o) => s + o.nexoTotal, 0);
+    const author = filteredReportOrders.reduce((s, o) => s + o.authorTotal, 0);
+    const byOrigin = new Map<
+      string,
+      { name: string; channel: string; units: number; pvp: number; bookstore: number; nexo: number; author: number }
+    >();
+    const byAuthor = new Map<string, { author: string; units: number; amount: number }>();
+
+    for (const o of filteredReportOrders) {
+      const key = o.channel === 'STORE' ? 'store' : o.locationId;
+      const cur = byOrigin.get(key) || {
+        name: o.locationName,
+        channel: o.channel,
+        units: 0,
+        pvp: 0,
+        bookstore: 0,
+        nexo: 0,
+        author: 0,
+      };
+      cur.units += o.totalUnits;
+      cur.pvp += o.pvpTotal;
+      cur.bookstore += o.bookstoreTotal;
+      cur.nexo += o.nexoTotal;
+      cur.author += o.authorTotal;
+      byOrigin.set(key, cur);
+
+      for (const it of o.items) {
+        const aLabel = formatAuthorDisplay(it.author, it.type);
+        const aCur = byAuthor.get(aLabel) || { author: aLabel, units: 0, amount: 0 };
+        aCur.units += it.quantity;
+        aCur.amount += it.authorAmount;
+        byAuthor.set(aLabel, aCur);
+      }
+    }
+
+    return {
+      units,
+      pvp,
+      bookstore,
+      nexo,
+      author,
+      toReceive: pvp - bookstore,
+      origins: Array.from(byOrigin.values()).sort((a, b) => b.pvp - a.pvp),
+      authors: Array.from(byAuthor.values()).sort((a, b) => b.amount - a.amount),
+    };
+  }, [filteredReportOrders]);
+
+  const handleExportReportCsv = () => {
+    downloadCsv(
+      `nexo-reporte-ventas-${reportMonth || 'todo'}.csv`,
+      ['FECHA', 'N°', 'ORIGEN', 'CANAL', 'UNIDADES', 'PVP_TOTAL', 'COMISIÓN_LIB', 'RECIBIDO', 'NEXO', 'AUTOR'],
+      filteredReportOrders.map((o) => [
+        formatDateShort(o.date),
+        o.number,
+        o.locationName,
+        o.channel,
+        o.totalUnits,
+        o.pvpTotal,
+        o.bookstoreTotal,
+        o.pvpTotal - o.bookstoreTotal,
+        o.nexoTotal,
+        o.authorTotal,
+      ])
+    );
+  };
 
   const handleExportMovementsCsv = () => {
     downloadCsv(
@@ -224,6 +306,7 @@ export function AdminView() {
           <div className="flex gap-1.5 flex-wrap">
             {([
               { id: 'REMITOS', label: `Remitos (${orders.length})` },
+              { id: 'REPORTE', label: 'Reporte Mensual' },
               { id: 'PRESUPUESTOS', label: `Presupuestos (${issuedQuotes.length})` },
               { id: 'MOVIMIENTOS', label: `Log Stock (${movements.length})` },
               { id: 'LIBRERIAS', label: `Librerías (${locations.filter((l) => !l.isDepot).length})` },
@@ -330,6 +413,149 @@ export function AdminView() {
                   )}
                 </div>
               ))
+            )}
+          </div>
+        )}
+
+        {mgmtTab === 'REPORTE' && (
+          <div className="space-y-4">
+            <div className="p-3 rounded-[10px] bg-[#F4F1E8] border-2 border-[#0D0D0F] grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+              <div>
+                <label className="block font-mono-nexo text-[10px] uppercase text-[#5A5A66] mb-1">
+                  Mes del reporte
+                </label>
+                <input
+                  type="month"
+                  value={reportMonth}
+                  onChange={(e) => setReportMonth(e.target.value)}
+                  className="w-full nexo-input px-2.5 py-1.5 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block font-mono-nexo text-[10px] uppercase text-[#5A5A66] mb-1">
+                  Librería / Canal
+                </label>
+                <select
+                  value={reportOrigin}
+                  onChange={(e) => setReportOrigin(e.target.value)}
+                  className="w-full nexo-input px-2.5 py-1.5 text-xs"
+                >
+                  <option value="ALL">Todas (Librerías + Store)</option>
+                  <option value="STORE">Solo nexoliterario.store (50/50)</option>
+                  {locations
+                    .filter((l) => !l.isDepot)
+                    .map((loc) => (
+                      <option key={loc.id} value={loc.id}>
+                        {loc.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                onClick={handleExportReportCsv}
+                className="nexo-btn nexo-btn-primary px-3 py-2 text-xs inline-flex items-center justify-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Exportar reporte CSV
+              </button>
+            </div>
+
+            {/* KPIs mensuales */}
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
+              <div className="p-3 rounded-[10px] bg-white border-2 border-[#0D0D0F]">
+                <div className="font-mono-nexo text-[9px] uppercase text-[#5A5A66]">Ejemplares</div>
+                <div className="font-display text-xl font-bold">{reportSummary.units}</div>
+              </div>
+              <div className="p-3 rounded-[10px] bg-white border-2 border-[#0D0D0F]">
+                <div className="font-mono-nexo text-[9px] uppercase text-[#5A5A66]">PVP Total</div>
+                <div className="font-display text-lg font-bold">{formatARS(reportSummary.pvp)}</div>
+              </div>
+              <div className="p-3 rounded-[10px] bg-white border-2 border-[#0D0D0F]">
+                <div className="font-mono-nexo text-[9px] uppercase text-[#5A5A66]">Comisión Lib.</div>
+                <div className="font-display text-lg font-bold text-[#5A5A66]">
+                  {formatARS(reportSummary.bookstore)}
+                </div>
+              </div>
+              <div className="p-3 rounded-[10px] bg-[#901D78] text-white border-2 border-[#0D0D0F]">
+                <div className="font-mono-nexo text-[9px] uppercase text-[#F5D000]">Ganancia Nexo</div>
+                <div className="font-display text-lg font-bold">{formatARS(reportSummary.nexo)}</div>
+              </div>
+              <div className="p-3 rounded-[10px] bg-[#0D0D0F] text-white border-2 border-[#0D0D0F]">
+                <div className="font-mono-nexo text-[9px] uppercase text-[#F5D000]">A rendir Autores</div>
+                <div className="font-display text-lg font-bold">{formatARS(reportSummary.author)}</div>
+              </div>
+            </div>
+
+            {/* Tabla por librería / Store */}
+            <div className="border-2 border-[#0D0D0F] rounded-[10px] overflow-hidden">
+              <div className="bg-[#0D0D0F] text-white px-3.5 py-2 font-mono-nexo text-[10px] uppercase">
+                Desglose por librería / Store
+              </div>
+              {reportSummary.origins.length === 0 ? (
+                <div className="p-5 text-center text-xs text-[#5A5A66] bg-white">
+                  No hay ventas liquidadas en {reportMonth || 'este período'}.
+                </div>
+              ) : (
+                <div className="overflow-x-auto bg-white">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b-2 border-[#0D0D0F] bg-[#F4F1E8] font-mono-nexo text-[10px] uppercase">
+                        <th className="py-2 px-3">Origen</th>
+                        <th className="py-2 px-2 text-center">Unid.</th>
+                        <th className="py-2 px-2 text-right">PVP</th>
+                        <th className="py-2 px-2 text-right">Comisión</th>
+                        <th className="py-2 px-2 text-right">Nexo</th>
+                        <th className="py-2 px-3 text-right">Autores</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#0D0D0F]/10">
+                      {reportSummary.origins.map((r) => (
+                        <tr key={r.name}>
+                          <td className="py-2 px-3 font-bold">
+                            {r.name}{' '}
+                            <span className="font-mono-nexo text-[9px] text-[#901D78]">
+                              {r.channel === 'STORE' ? '(Store)' : '(Lib.)'}
+                            </span>
+                          </td>
+                          <td className="py-2 px-2 text-center font-mono-nexo">{r.units}</td>
+                          <td className="py-2 px-2 text-right font-mono-nexo">{formatARS(r.pvp)}</td>
+                          <td className="py-2 px-2 text-right font-mono-nexo text-[#5A5A66]">
+                            {formatARS(r.bookstore)}
+                          </td>
+                          <td className="py-2 px-2 text-right font-mono-nexo font-bold text-[#901D78]">
+                            {formatARS(r.nexo)}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono-nexo font-bold">
+                            {formatARS(r.author)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Resumen mensual a rendir por autor */}
+            {reportSummary.authors.length > 0 && (
+              <div className="border-2 border-[#0D0D0F] rounded-[10px] overflow-hidden bg-white">
+                <div className="bg-[#F7EAF4] px-3.5 py-2 border-b border-[#0D0D0F] font-mono-nexo text-[10px] uppercase font-bold text-[#901D78]">
+                  A rendir a cada autor en {reportMonth || 'el período'}
+                </div>
+                <div className="divide-y divide-[#0D0D0F]/10 max-h-60 overflow-y-auto">
+                  {reportSummary.authors.map((a) => (
+                    <div key={a.author} className="px-3.5 py-2 flex items-center justify-between text-xs">
+                      <span className="font-bold">
+                        {a.author} <span className="font-normal text-[#5A5A66]">({a.units} u.)</span>
+                      </span>
+                      <span className="font-mono-nexo font-bold text-[#901D78]">
+                        {formatARS(a.amount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
           </div>
         )}

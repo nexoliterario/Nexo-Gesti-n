@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ShoppingCart,
   Trash2,
@@ -9,7 +9,11 @@ import {
   Store,
   Building2,
   Search,
+  Undo2,
+  Barcode,
+  X,
 } from 'lucide-react';
+import { IsbnBarcodeReader } from './IsbnBarcodeReader';
 import { useGestionStore } from '../store/useGestionStore';
 import type { OrderStatus } from '../types/domain';
 import {
@@ -18,6 +22,8 @@ import {
   formatARS,
   formatAuthorDisplay,
   formatDateShort,
+  normalizeIsbn,
+  playScanBeep,
   printOrderRemito,
 } from '../utils/format';
 
@@ -41,13 +47,91 @@ export function CartOrdersView() {
   const removeFromCart = useGestionStore((s) => s.removeFromCart);
   const clearCart = useGestionStore((s) => s.clearCart);
   const confirmCartOrder = useGestionStore((s) => s.confirmCartOrder);
+  const registerReturnBatch = useGestionStore((s) => s.registerReturnBatch);
+  const balances = useGestionStore((s) => s.balances);
   const updateOrderStatus = useGestionStore((s) => s.updateOrderStatus);
   const addLocation = useGestionStore((s) => s.addLocation);
 
+  const [isReturnMode, setIsReturnMode] = useState(false);
+  const [returnLocId, setReturnLocId] = useState('');
+  const [returnQtyMap, setReturnQtyMap] = useState<Record<string, number>>({});
+  const [returnNotes, setReturnNotes] = useState('');
   const [quickSearch, setQuickSearch] = useState('');
   const [newLibOpen, setNewLibOpen] = useState(false);
   const [newLibName, setNewLibName] = useState('');
   const [newLibContact, setNewLibContact] = useState('');
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkoutInput, setCheckoutInput] = useState('');
+  const [checkoutFeed, setCheckoutFeed] = useState<
+    Array<{ id: string; title: string; isbn: string; ok: boolean; label: string }>
+  >([]);
+  const showToast = useGestionStore((s) => s.showToast);
+
+  const handleCheckoutScan = useCallback(
+    (rawCode: string) => {
+      const code = normalizeIsbn(rawCode);
+      if (!code) return;
+      const found = books.find((b) => b.isbn && normalizeIsbn(b.isbn) === code);
+      if (!found) {
+        playScanBeep(false);
+        showToast(`ISBN ${code} no encontrado en catálogo`, 'warning');
+        setCheckoutFeed((prev) =>
+          [
+            {
+              id: `${Date.now()}`,
+              title: 'No reconocido',
+              isbn: code,
+              ok: false,
+              label: 'Sin asignar',
+            },
+            ...prev,
+          ].slice(0, 8)
+        );
+        return;
+      }
+
+      playScanBeep(true);
+      if (isReturnMode) {
+        const targetId = returnLocId || bookstores[0]?.id || '';
+        const maxInLib =
+          balances.find((b) => b.bookId === found.id && b.locationId === targetId)?.quantity || 0;
+        const curQty = returnQtyMap[found.id] || 0;
+        if (maxInLib === 0 || curQty >= maxInLib) {
+          showToast(`Sin más ejemplares en esa librería (${maxInLib} u.)`, 'warning');
+          return;
+        }
+        setReturnQtyMap((prev) => ({ ...prev, [found.id]: curQty + 1 }));
+        setCheckoutFeed((prev) =>
+          [
+            {
+              id: `${Date.now()}`,
+              title: found.title,
+              isbn: code,
+              ok: true,
+              label: `Devuelve ${curQty + 1}/${maxInLib}`,
+            },
+            ...prev,
+          ].slice(0, 8)
+        );
+      } else {
+        addToCart(found.id, 1);
+        const nowQty = (cartItems.find((ci) => ci.bookId === found.id)?.quantity || 0) + 1;
+        setCheckoutFeed((prev) =>
+          [
+            {
+              id: `${Date.now()}`,
+              title: found.title,
+              isbn: code,
+              ok: true,
+              label: `+1 (total: ${nowQty})`,
+            },
+            ...prev,
+          ].slice(0, 8)
+        );
+      }
+    },
+    [books, isReturnMode, returnLocId, balances, returnQtyMap, addToCart, cartItems, showToast]
+  );
 
   const bookstores = useMemo(() => locations.filter((l) => !l.isDepot && l.active), [locations]);
 
@@ -102,12 +186,26 @@ export function CartOrdersView() {
                   Remitos &amp; Pedidos ({totals.units} u.)
                 </h2>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => setCartChannel('LIBRERIA')}
+                  onClick={() => {
+                    setCheckoutFeed([]);
+                    setCheckoutOpen(true);
+                  }}
+                  className="nexo-btn nexo-btn-yellow px-3 py-1.5 text-xs flex items-center gap-1.5"
+                >
+                  <Barcode className="w-3.5 h-3.5" />
+                  Escaneo Rápido
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsReturnMode(false);
+                    setCartChannel('LIBRERIA');
+                  }}
                   className={`nexo-btn px-3 py-1.5 text-xs flex items-center gap-1.5 ${
-                    cartChannel === 'LIBRERIA' ? 'nexo-btn-primary' : 'bg-white'
+                    !isReturnMode && cartChannel === 'LIBRERIA' ? 'nexo-btn-primary' : 'bg-white'
                   }`}
                 >
                   <Building2 className="w-3.5 h-3.5" />
@@ -115,9 +213,25 @@ export function CartOrdersView() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCartChannel('STORE')}
+                  onClick={() => {
+                    setIsReturnMode(true);
+                    if (!returnLocId && bookstores[0]) setReturnLocId(bookstores[0].id);
+                  }}
                   className={`nexo-btn px-3 py-1.5 text-xs flex items-center gap-1.5 ${
-                    cartChannel === 'STORE' ? 'nexo-btn-yellow' : 'bg-white'
+                    isReturnMode ? 'nexo-btn-dark' : 'bg-white'
+                  }`}
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                  Devolución
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsReturnMode(false);
+                    setCartChannel('STORE');
+                  }}
+                  className={`nexo-btn px-3 py-1.5 text-xs flex items-center gap-1.5 ${
+                    !isReturnMode && cartChannel === 'STORE' ? 'nexo-btn-yellow' : 'bg-white'
                   }`}
                 >
                   <Store className="w-3.5 h-3.5" />
@@ -125,6 +239,149 @@ export function CartOrdersView() {
                 </button>
               </div>
             </div>
+
+            {isReturnMode ? (
+              <div className="space-y-3">
+                <div>
+                  <label className="block font-mono-nexo text-[10px] uppercase text-[#5A5A66] mb-1">
+                    Librería que devuelve ejemplares a Depósito Nexo
+                  </label>
+                  <select
+                    value={returnLocId || bookstores[0]?.id || ''}
+                    onChange={(e) => {
+                      setReturnLocId(e.target.value);
+                      setReturnQtyMap({});
+                    }}
+                    className="w-full nexo-input px-3 py-2 text-sm"
+                  >
+                    {bookstores.map((loc) => (
+                      <option key={loc.id} value={loc.id}>
+                        {loc.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {(() => {
+                  const targetId = returnLocId || bookstores[0]?.id || '';
+                  const stockInLib = balances
+                    .filter((b) => b.locationId === targetId && b.quantity > 0)
+                    .map((b) => ({
+                      bal: b,
+                      book: books.find((x) => x.id === b.bookId),
+                    }))
+                    .filter((x): x is { bal: typeof x.bal; book: NonNullable<typeof x.book> } =>
+                      Boolean(x.book)
+                    );
+
+                  if (stockInLib.length === 0) {
+                    return (
+                      <div className="p-6 text-center text-xs text-[#5A5A66] rounded-[10px] border-2 border-dashed border-[#0D0D0F]/25 bg-[#F4F1E8]/60">
+                        Esta librería no tiene ejemplares registrados en consignación actualmente.
+                      </div>
+                    );
+                  }
+
+                  const returnItems = Object.entries(returnQtyMap)
+                    .filter(([, q]) => q > 0)
+                    .map(([bookId, quantity]) => ({ bookId, quantity }));
+                  const totalReturnUnits = returnItems.reduce((s, i) => s + i.quantity, 0);
+
+                  return (
+                    <>
+                      <div className="border-2 border-[#0D0D0F] rounded-[10px] overflow-hidden divide-y divide-[#0D0D0F]/10 max-h-72 overflow-y-auto">
+                        {stockInLib.map(({ bal, book }) => {
+                          const qty = returnQtyMap[book.id] || 0;
+                          return (
+                            <div
+                              key={book.id}
+                              className="p-3 bg-white flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <div className="font-bold text-xs text-[#0D0D0F] truncate">
+                                  {book.title}
+                                </div>
+                                <div className="font-mono-nexo text-[10px] text-[#5A5A66]">
+                                  En librería: <strong>{bal.quantity} u.</strong>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReturnQtyMap((prev) => ({
+                                      ...prev,
+                                      [book.id]: Math.max(0, qty - 1),
+                                    }))
+                                  }
+                                  className="nexo-icon-btn w-7 h-7 flex items-center justify-center font-bold text-xs"
+                                >
+                                  −
+                                </button>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={bal.quantity}
+                                  value={qty}
+                                  onChange={(e) =>
+                                    setReturnQtyMap((prev) => ({
+                                      ...prev,
+                                      [book.id]: Math.min(
+                                        bal.quantity,
+                                        Math.max(0, Number(e.target.value) || 0)
+                                      ),
+                                    }))
+                                  }
+                                  className="nexo-input w-14 px-1.5 py-1 text-center font-mono-nexo font-bold text-xs"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReturnQtyMap((prev) => ({
+                                      ...prev,
+                                      [book.id]: Math.min(bal.quantity, qty + 1),
+                                    }))
+                                  }
+                                  className="nexo-icon-btn w-7 h-7 flex items-center justify-center font-bold text-xs"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      <input
+                        value={returnNotes}
+                        onChange={(e) => setReturnNotes(e.target.value)}
+                        placeholder="Motivo o nota de la devolución (opcional)..."
+                        className="w-full nexo-input px-3 py-2 text-sm"
+                      />
+
+                      <button
+                        type="button"
+                        disabled={totalReturnUnits === 0}
+                        onClick={() => {
+                          registerReturnBatch({
+                            locationId: targetId,
+                            items: returnItems,
+                            notes: returnNotes,
+                          });
+                          setReturnQtyMap({});
+                          setReturnNotes('');
+                        }}
+                        className="w-full nexo-btn nexo-btn-primary py-3 px-4 text-sm flex items-center justify-center gap-2"
+                      >
+                        <Undo2 className="w-4 h-4" />
+                        Confirmar devolución ({totalReturnUnits} u. → Depósito Nexo)
+                      </button>
+                    </>
+                  );
+                })()}
+              </div>
+            ) : (
+            <>
 
             {cartChannel === 'LIBRERIA' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -341,6 +598,8 @@ export function CartOrdersView() {
                 className="w-full nexo-input px-3 py-2 text-sm"
               />
             </div>
+            </>
+            )}
           </div>
         </div>
 
@@ -486,6 +745,110 @@ export function CartOrdersView() {
           </div>
         )}
       </div>
+      {/* Modal Modo Caja (Escaneo continuo) */}
+      {checkoutOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-[#0D0D0F]/75 flex items-center justify-center p-4"
+          onClick={() => setCheckoutOpen(false)}
+        >
+          <div
+            className="nexo-card-cream w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="p-4 border-b-2 border-[#0D0D0F] bg-[#0D0D0F] text-white flex items-center justify-between gap-2 shrink-0">
+              <div>
+                <div className="font-mono-nexo text-[10px] uppercase text-[#F5D000] font-bold">
+                  Escaneo Rápido · Continuo
+                </div>
+                <div className="font-display font-bold text-base">
+                  {isReturnMode ? 'Devolución por código de barras' : `Remito activo (${totals.units} u. · ${formatARS(totals.pvp)})`}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCheckoutOpen(false)}
+                className="text-white/80 hover:text-white cursor-pointer"
+                aria-label="Cerrar escaneo rápido"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-4 overflow-y-auto flex-1 space-y-3">
+              {/* Lector USB / Manual */}
+              <div className="flex gap-2">
+                <input
+                  autoFocus
+                  value={checkoutInput}
+                  onChange={(e) => setCheckoutInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      handleCheckoutScan(checkoutInput);
+                      setCheckoutInput('');
+                    }
+                  }}
+                  placeholder="Escaneá con lector USB o escribí ISBN..."
+                  className="flex-1 nexo-input px-3 py-2 text-sm font-mono-nexo"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleCheckoutScan(checkoutInput);
+                    setCheckoutInput('');
+                  }}
+                  className="nexo-btn nexo-btn-primary px-3.5 py-2 text-xs"
+                >
+                  +1
+                </button>
+              </div>
+
+              {/* Cámara en modo ráfaga */}
+              <IsbnBarcodeReader
+                continuous
+                label={isReturnMode ? 'ESCANEAR DEVOLUCIÓN' : 'ESCANEAR REMITO'}
+                onDetected={handleCheckoutScan}
+              />
+
+              {/* Ticker de últimos escaneos */}
+              {checkoutFeed.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="font-mono-nexo text-[10px] uppercase text-[#5A5A66] font-bold">
+                    Últimos escaneados
+                  </div>
+                  {checkoutFeed.map((f) => (
+                    <div
+                      key={f.id}
+                      className={`p-2 rounded-[8px] border text-xs flex items-center justify-between gap-2 ${
+                        f.ok
+                          ? 'bg-[#F7EAF4] border-[#901D78]'
+                          : 'bg-[#F5D000]/25 border-[#0D0D0F]'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold truncate">{f.title}</div>
+                        <div className="font-mono-nexo text-[10px] text-[#5A5A66]">{f.isbn}</div>
+                      </div>
+                      <span className="font-mono-nexo text-[10px] font-bold text-[#901D78] shrink-0">
+                        {f.label}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="p-3.5 border-t-2 border-[#0D0D0F] bg-[#F4F1E8] flex justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setCheckoutOpen(false)}
+                className="nexo-btn nexo-btn-dark px-5 py-2 text-xs"
+              >
+                Listo · Ver {isReturnMode ? 'devolución' : 'remito'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

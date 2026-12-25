@@ -114,8 +114,20 @@ interface GestionState {
   transferReturnFromLocation: (bookId: string, locationId: string, qty: number, note?: string) => void;
   liquidateSaleFromLocation: (bookId: string, locationId: string, qty: number, note?: string) => void;
   recordStoreSale: (bookId: string, qty: number, externalRef?: string) => void;
+  registerSalesReport: (params: {
+    channel: SaleChannel;
+    locationId: string;
+    paymentDate: string;
+    items: Array<{ bookId: string; quantity: number }>;
+    notes?: string;
+  }) => Order | null;
+  registerReturnBatch: (params: {
+    locationId: string;
+    items: Array<{ bookId: string; quantity: number }>;
+    notes?: string;
+  }) => Order | null;
 
-  // Locations (Librerías)
+  // Locations (LibrerÃ­as)
   addLocation: (loc: Omit<Location, 'id' | 'isDepot' | 'active'>) => Location;
   updateLocation: (id: string, patch: Partial<Location>) => void;
   deleteLocation: (id: string) => void;
@@ -213,7 +225,7 @@ export const useGestionStore = create<GestionState>()(
         if (!found) {
           return {
             ok: false,
-            error: 'Este correo de Google no está en la lista blanca. Pedile acceso al administrador.',
+            error: 'Este correo de Google no estÃ¡ en la lista blanca. Pedile acceso al administrador.',
           };
         }
         if (!found.active) {
@@ -236,7 +248,7 @@ export const useGestionStore = create<GestionState>()(
         const snap = await loadRemoteSnapshot();
         if (!snap) return;
         set((state) => {
-          // Conserva movimientos locales recientes si la tabla remota todavía no los refleja
+          // Conserva movimientos locales recientes si la tabla remota todavÃ­a no los refleja
           const remoteMovKeys = new Set(
             snap.movements.map((m) => `${m.bookId}|${m.type}|${m.quantity}|${m.note || ''}`)
           );
@@ -323,7 +335,7 @@ export const useGestionStore = create<GestionState>()(
         get().showToast(`Guardado: ${input.title}`);
       },
 
-      updateBookPrice: (bookId, newPrice, reason = 'Actualización manual') => {
+      updateBookPrice: (bookId, newPrice, reason = 'ActualizaciÃ³n manual') => {
         const book = get().books.find((b) => b.id === bookId);
         if (!book || book.price === newPrice) return;
         const now = new Date().toISOString();
@@ -352,7 +364,7 @@ export const useGestionStore = create<GestionState>()(
               date: now,
               target: 'SITIOSIMPLE' as const,
               action: 'Actualizar precio',
-              detail: `${book.title}: $${book.price} → $${newPrice}`,
+              detail: `${book.title}: $${book.price} â†’ $${newPrice}`,
               status: 'PENDIENTE' as const,
             },
             {
@@ -360,7 +372,7 @@ export const useGestionStore = create<GestionState>()(
               date: now,
               target: 'GOOGLE_SHEETS' as const,
               action: 'Actualizar precio',
-              detail: `${book.title}: $${book.price} → $${newPrice}`,
+              detail: `${book.title}: $${book.price} â†’ $${newPrice}`,
               status: 'PENDIENTE' as const,
             },
             ...state.syncLogs,
@@ -411,7 +423,7 @@ export const useGestionStore = create<GestionState>()(
                     date: now,
                     target: 'GOOGLE_SHEETS' as const,
                     action: 'Ajuste masivo de precios',
-                    detail: `${affected} títulos (${percentDelta > 0 ? '+' : ''}${percentDelta}% · ${filterType})`,
+                    detail: `${affected} tÃ­tulos (${percentDelta > 0 ? '+' : ''}${percentDelta}% Â· ${filterType})`,
                     status: 'PENDIENTE' as const,
                   },
                   {
@@ -419,7 +431,7 @@ export const useGestionStore = create<GestionState>()(
                     date: now,
                     target: 'SITIOSIMPLE' as const,
                     action: 'Ajuste masivo de precios',
-                    detail: `${affected} títulos (${percentDelta > 0 ? '+' : ''}${percentDelta}% · ${filterType})`,
+                    detail: `${affected} tÃ­tulos (${percentDelta > 0 ? '+' : ''}${percentDelta}% Â· ${filterType})`,
                     status: 'PENDIENTE' as const,
                   },
                   ...state.syncLogs,
@@ -442,7 +454,7 @@ export const useGestionStore = create<GestionState>()(
         }));
         const updatedBook = get().books.find((b) => b.id === bookId);
         if (updatedBook) void pushBookToSupabase(updatedBook);
-        get().showToast(`ISBN guardado: ${clean || 'vacío'}`);
+        get().showToast(`ISBN guardado: ${clean || 'vacÃ­o'}`);
       },
 
       deleteBook: (bookId) => {
@@ -454,7 +466,7 @@ export const useGestionStore = create<GestionState>()(
           cartItems: state.cartItems.filter((ci) => ci.bookId !== bookId),
         }));
         void deleteBookFromSupabase(bookId);
-        get().showToast(`Título eliminado: ${target.title}`, 'info');
+        get().showToast(`TÃ­tulo eliminado: ${target.title}`, 'info');
       },
 
       adjustDepotStock: (bookId, delta, mode, note) => {
@@ -536,7 +548,7 @@ export const useGestionStore = create<GestionState>()(
           toLocationId: delta > 0 ? locationId : undefined,
           fromLocationId: delta < 0 ? locationId : undefined,
           userEmail: userLabel,
-          note: note || `Ajuste manual en ${loc.name} (${current} → ${safeQty} u.)`,
+          note: note || `Ajuste manual en ${loc.name} (${current} â†’ ${safeQty} u.)`,
         };
 
         set((state) => ({
@@ -548,7 +560,7 @@ export const useGestionStore = create<GestionState>()(
               date: now,
               target: 'GOOGLE_SHEETS' as const,
               action: `Ajuste stock en ${loc.name}`,
-              detail: `${book.title}: ${current} → ${safeQty} u. (${userLabel})`,
+              detail: `${book.title}: ${current} â†’ ${safeQty} u. (${userLabel})`,
               status: 'PENDIENTE' as const,
             },
             ...state.syncLogs,
@@ -592,7 +604,7 @@ export const useGestionStore = create<GestionState>()(
                 fromLocationId: locationId,
                 toLocationId: DEPOT_LOCATION_ID,
                 userEmail,
-                note: note || `Devolución desde ${loc.name}`,
+                note: note || `DevoluciÃ³n desde ${loc.name}`,
               },
               ...state.movements,
             ].slice(0, 500),
@@ -601,15 +613,15 @@ export const useGestionStore = create<GestionState>()(
                 id: uid('sync'),
                 date: now,
                 target: 'SITIOSIMPLE' as const,
-                action: 'Stock recuperado por devolución',
-                detail: `${book.title}: ${depotNext} u. en Depósito Nexo`,
+                action: 'Stock recuperado por devoluciÃ³n',
+                detail: `${book.title}: ${depotNext} u. en DepÃ³sito Nexo`,
                 status: 'PENDIENTE' as const,
               },
               ...state.syncLogs,
             ].slice(0, 80),
           };
         });
-        get().showToast(`Devueltos ${moveQty} u. de "${book.title}" a Depósito Nexo`);
+        get().showToast(`Devueltos ${moveQty} u. de "${book.title}" a DepÃ³sito Nexo`);
       },
 
       liquidateSaleFromLocation: (bookId, locationId, qty, note) => {
@@ -643,7 +655,7 @@ export const useGestionStore = create<GestionState>()(
               channel: 'LIBRERIA' as const,
               unitPrice: book.price,
               userEmail,
-              note: note || `Liquidación en ${loc.name}`,
+              note: note || `LiquidaciÃ³n en ${loc.name}`,
             },
             ...state.movements,
           ].slice(0, 500),
@@ -677,7 +689,7 @@ export const useGestionStore = create<GestionState>()(
               bookstoreTotal: bookstoreAmount,
               nexoTotal: nexoAmount,
               authorTotal: authorAmount,
-              notes: note || 'Liquidación registrada desde Posesión',
+              notes: note || 'LiquidaciÃ³n registrada desde PosesiÃ³n',
               createdBy: userEmail,
               updatedAt: now,
             },
@@ -758,6 +770,230 @@ export const useGestionStore = create<GestionState>()(
         void pushBalanceToSupabase(bookId, DEPOT_LOCATION_ID, nextQty);
         const latestMov = get().movements[0];
         if (latestMov && latestMov.bookId === bookId) void pushMovementToSupabase(latestMov);
+        const latestOrder = get().orders[0];
+        if (latestOrder && latestOrder.number === orderNumber) void pushOrderToSupabase(latestOrder);
+      },
+
+      registerSalesReport: ({ channel, locationId, paymentDate, items, notes }) => {
+        const valid = items.filter((i) => i.quantity > 0);
+        if (valid.length === 0) return null;
+        const state = get();
+        const isStore = channel === 'STORE' || locationId === DEPOT_LOCATION_ID;
+        const loc = state.locations.find((l) => l.id === (isStore ? DEPOT_LOCATION_ID : locationId));
+        if (!loc) return null;
+
+        const split = isStore ? STORE_SPLIT : loc.defaultSplit || DEFAULT_BOOKSTORE_SPLIT;
+        const isoDate = paymentDate
+          ? new Date(`${paymentDate}T12:00:00`).toISOString()
+          : new Date().toISOString();
+        const now = new Date().toISOString();
+        const userLabel = state.currentUser
+          ? `${state.currentUser.name} (${state.currentUser.email})`
+          : 'sistema';
+
+        let nextBalances = [...state.balances];
+        const newMovs: Movement[] = [];
+        const orderItems = valid
+          .map((ci) => {
+            const book = state.books.find((b) => b.id === ci.bookId);
+            if (!book) return null;
+            const currentLocQty =
+              nextBalances.find((b) => b.bookId === book.id && b.locationId === loc.id)?.quantity || 0;
+            const soldQty = ci.quantity;
+            const nextQty = Math.max(0, currentLocQty - soldQty);
+            nextBalances = setBalanceQty(nextBalances, book.id, loc.id, nextQty, now);
+
+            const subtotal = book.price * soldQty;
+            const { bookstoreAmount, nexoAmount, authorAmount } = computeSplit(subtotal, split);
+
+            newMovs.push({
+              id: uid('mov'),
+              date: isoDate,
+              bookId: book.id,
+              isbn: book.isbn,
+              bookTitle: book.title,
+              type: isStore ? 'VENTA_STORE' : 'VENTA_LIBRERIA',
+              quantity: -soldQty,
+              fromLocationId: loc.id,
+              channel: isStore ? 'STORE' : 'LIBRERIA',
+              unitPrice: book.price,
+              userEmail: userLabel,
+              note: notes?.trim()
+                ? `Venta ${loc.name} Â· Pago ${paymentDate} Â· ${notes.trim()}`
+                : `Reporte venta ${loc.name} Â· Pago ${paymentDate}`,
+            });
+
+            return {
+              bookId: book.id,
+              isbn: book.isbn,
+              title: book.title,
+              author: book.author,
+              type: book.type,
+              quantity: soldQty,
+              unitPrice: book.price,
+              subtotal,
+              bookstoreAmount,
+              nexoAmount,
+              authorAmount,
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+        if (orderItems.length === 0) return null;
+
+        const order: Order = {
+          id: uid('ord'),
+          number: `${isStore ? 'STR' : 'VTA'}-${String(state.orders.length + 1).padStart(4, '0')}`,
+          date: isoDate,
+          channel: isStore ? 'STORE' : 'LIBRERIA',
+          locationId: loc.id,
+          locationName: isStore ? 'nexoliterario.store' : loc.name,
+          status: 'LIQUIDADO',
+          split,
+          items: orderItems,
+          totalUnits: orderItems.reduce((s, i) => s + i.quantity, 0),
+          pvpTotal: orderItems.reduce((s, i) => s + i.subtotal, 0),
+          bookstoreTotal: orderItems.reduce((s, i) => s + i.bookstoreAmount, 0),
+          nexoTotal: orderItems.reduce((s, i) => s + i.nexoAmount, 0),
+          authorTotal: orderItems.reduce((s, i) => s + i.authorAmount, 0),
+          notes: notes?.trim() || `Pago recibido el ${paymentDate}`,
+          createdBy: userLabel,
+          updatedAt: now,
+        };
+
+        set({
+          orders: [order, ...state.orders],
+          balances: nextBalances,
+          movements: [...newMovs, ...state.movements].slice(0, 500),
+        });
+
+        void pushOrderToSupabase(order);
+        for (const item of orderItems) {
+          const updatedQty =
+            nextBalances.find((b) => b.bookId === item.bookId && b.locationId === loc.id)?.quantity || 0;
+          void pushBalanceToSupabase(item.bookId, loc.id, updatedQty);
+        }
+        for (const mov of newMovs) {
+          void pushMovementToSupabase(mov);
+        }
+        get().showToast(`Reporte ${order.number} registrado (${order.totalUnits} u.)`);
+        return order;
+      },
+
+      registerReturnBatch: ({ locationId, items, notes }) => {
+        if (locationId === DEPOT_LOCATION_ID) return null;
+        const valid = items.filter((i) => i.quantity > 0);
+        if (valid.length === 0) return null;
+        const state = get();
+        const loc = state.locations.find((l) => l.id === locationId);
+        if (!loc) return null;
+
+        const now = new Date().toISOString();
+        const userLabel = state.currentUser
+          ? `${state.currentUser.name} (${state.currentUser.email})`
+          : 'sistema';
+
+        let nextBalances = [...state.balances];
+        const newMovs: Movement[] = [];
+        const returnItems = valid
+          .map((ci) => {
+            const book = state.books.find((b) => b.id === ci.bookId);
+            if (!book) return null;
+            const libQty =
+              nextBalances.find((b) => b.bookId === book.id && b.locationId === locationId)?.quantity || 0;
+            const moveQty = Math.min(ci.quantity, libQty);
+            if (moveQty <= 0) return null;
+
+            const depotQty =
+              nextBalances.find((b) => b.bookId === book.id && b.locationId === DEPOT_LOCATION_ID)
+                ?.quantity || 0;
+
+            nextBalances = setBalanceQty(nextBalances, book.id, locationId, libQty - moveQty, now);
+            nextBalances = setBalanceQty(
+              nextBalances,
+              book.id,
+              DEPOT_LOCATION_ID,
+              depotQty + moveQty,
+              now
+            );
+
+            newMovs.push({
+              id: uid('mov'),
+              date: now,
+              bookId: book.id,
+              isbn: book.isbn,
+              bookTitle: book.title,
+              type: 'DEVOLUCION',
+              quantity: moveQty,
+              fromLocationId: locationId,
+              toLocationId: DEPOT_LOCATION_ID,
+              userEmail: userLabel,
+              note: notes?.trim()
+                ? `DevoluciÃ³n desde ${loc.name} Â· ${notes.trim()}`
+                : `DevoluciÃ³n desde ${loc.name} â†’ DepÃ³sito Nexo`,
+            });
+
+            return {
+              bookId: book.id,
+              isbn: book.isbn,
+              title: book.title,
+              author: book.author,
+              type: book.type,
+              quantity: moveQty,
+              unitPrice: book.price,
+              subtotal: book.price * moveQty,
+              bookstoreAmount: 0,
+              nexoAmount: 0,
+              authorAmount: 0,
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => Boolean(x));
+
+        if (returnItems.length === 0) return null;
+
+        const order: Order = {
+          id: uid('ord'),
+          number: `DEV-${String(state.orders.length + 1).padStart(4, '0')}`,
+          date: now,
+          channel: 'LIBRERIA',
+          locationId: loc.id,
+          locationName: loc.name,
+          status: 'CONFIRMADO',
+          split: loc.defaultSplit || DEFAULT_BOOKSTORE_SPLIT,
+          items: returnItems,
+          totalUnits: returnItems.reduce((s, i) => s + i.quantity, 0),
+          pvpTotal: returnItems.reduce((s, i) => s + i.subtotal, 0),
+          bookstoreTotal: 0,
+          nexoTotal: 0,
+          authorTotal: 0,
+          notes: notes?.trim()
+            ? `DEVOLUCIÃ“N Â· ${notes.trim()}`
+            : `DevoluciÃ³n de ${loc.name} a DepÃ³sito Nexo`,
+          createdBy: userLabel,
+          updatedAt: now,
+        };
+
+        set({
+          orders: [order, ...state.orders],
+          balances: nextBalances,
+          movements: [...newMovs, ...state.movements].slice(0, 500),
+        });
+
+        void pushOrderToSupabase(order);
+        for (const item of returnItems) {
+          const libNow =
+            nextBalances.find((b) => b.bookId === item.bookId && b.locationId === locationId)?.quantity || 0;
+          const depotNow =
+            nextBalances.find((b) => b.bookId === item.bookId && b.locationId === DEPOT_LOCATION_ID)
+              ?.quantity || 0;
+          void pushBalanceToSupabase(item.bookId, locationId, libNow);
+          void pushBalanceToSupabase(item.bookId, DEPOT_LOCATION_ID, depotNow);
+        }
+        for (const mov of newMovs) {
+          void pushMovementToSupabase(mov);
+        }
+        get().showToast(`DevoluciÃ³n ${order.number}: ${order.totalUnits} u. regresaron a DepÃ³sito Nexo`);
+        return order;
       },
 
       addLocation: (input) => {
@@ -769,7 +1005,7 @@ export const useGestionStore = create<GestionState>()(
         };
         set((state) => ({ locations: [...state.locations, newLoc] }));
         void pushLocationToSupabase(newLoc);
-        get().showToast(`Librería agregada: ${newLoc.name}`);
+        get().showToast(`LibrerÃ­a agregada: ${newLoc.name}`);
         return newLoc;
       },
 
@@ -777,7 +1013,7 @@ export const useGestionStore = create<GestionState>()(
         set((state) => ({
           locations: state.locations.map((l) => (l.id === id ? { ...l, ...patch } : l)),
         }));
-        get().showToast('Librería actualizada');
+        get().showToast('LibrerÃ­a actualizada');
       },
 
       deleteLocation: (id) => {
@@ -793,7 +1029,7 @@ export const useGestionStore = create<GestionState>()(
               : state.cartLocationId,
         }));
         void deleteLocationFromSupabase(id);
-        get().showToast(`Librería eliminada: ${target.name}`, 'info');
+        get().showToast(`LibrerÃ­a eliminada: ${target.name}`, 'info');
       },
 
       setCartChannel: (channel) => {
@@ -913,7 +1149,7 @@ export const useGestionStore = create<GestionState>()(
           updatedAt: now,
         };
 
-        // Aplicar movimientos de posesión y stock si no es borrador
+        // Aplicar movimientos de posesiÃ³n y stock si no es borrador
         let nextBalances = [...state.balances];
         const nextMovements: Movement[] = [];
         if (status !== 'BORRADOR') {
@@ -972,7 +1208,7 @@ export const useGestionStore = create<GestionState>()(
               date: now,
               target: 'GOOGLE_SHEETS' as const,
               action: `Pedido ${order.number}`,
-              detail: `${order.locationName} · ${order.totalUnits} u.`,
+              detail: `${order.locationName} Â· ${order.totalUnits} u.`,
               status: 'PENDIENTE' as const,
             },
             {
@@ -1066,7 +1302,7 @@ export const useGestionStore = create<GestionState>()(
         if (!clean) return;
         const exists = get().users.some((u) => u.email.toLowerCase() === clean);
         if (exists) {
-          get().showToast('Ese correo ya está registrado', 'warning');
+          get().showToast('Ese correo ya estÃ¡ registrado', 'warning');
           return;
         }
         set((state) => ({
@@ -1148,7 +1384,7 @@ export const useGestionStore = create<GestionState>()(
               id: uid('sync'),
               date: now,
               target,
-              action: 'Sincronización manual',
+              action: 'SincronizaciÃ³n manual',
               detail:
                 target === 'GOOGLE_SHEETS'
                   ? 'Cola marcada para Edge Function sync-sheets (conectar Supabase)'
@@ -1160,8 +1396,8 @@ export const useGestionStore = create<GestionState>()(
         }));
         get().showToast(
           target === 'GOOGLE_SHEETS'
-            ? 'Sincronización hacia Google Sheets encolada'
-            : 'Sincronización hacia SitioSimple encolada',
+            ? 'SincronizaciÃ³n hacia Google Sheets encolada'
+            : 'SincronizaciÃ³n hacia SitioSimple encolada',
           'info'
         );
       },
