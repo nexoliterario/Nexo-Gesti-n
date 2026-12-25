@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useGestionStore } from '../store/useGestionStore';
 import type { OrderStatus, UserRole } from '../types/domain';
-import { GOOGLE_SHEET_URL, isSupabaseConfigured } from '../lib/supabase';
+import { LOG_SHEET_URL, isSupabaseConfigured } from '../lib/supabase';
 import { downloadCsv, formatARS, formatAuthorDisplay, formatDateShort, formatDateTime } from '../utils/format';
 
 export function AdminView() {
@@ -601,7 +601,7 @@ export function AdminView() {
           <div className="flex items-center justify-between">
             <h3 className="font-display font-bold text-[#0D0D0F]">Google Sheets (En vivo)</h3>
             <a
-              href={GOOGLE_SHEET_URL}
+              href={LOG_SHEET_URL}
               target="_blank"
               rel="noreferrer"
               className="font-mono-nexo text-[11px] text-[#901D78] inline-flex items-center gap-1 hover:underline"
