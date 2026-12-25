@@ -2,6 +2,7 @@ import { supabase } from '../lib/supabase';
 import type {
   AuthorizedUser,
   Book,
+  IssuedQuote,
   Location,
   Movement,
   Order,
@@ -17,6 +18,7 @@ export interface RemoteSnapshot {
   locations: Location[];
   balances: StockBalance[];
   orders: Order[];
+  issuedQuotes: IssuedQuote[];
   movements: Movement[];
   priceHistory: PriceHistoryEntry[];
   users: AuthorizedUser[];
@@ -68,6 +70,7 @@ export async function loadRemoteSnapshot(): Promise<RemoteSnapshot | null> {
     itemsRes,
     movsRes,
     phRes,
+    quotesRes,
     usersRes,
     logsRes,
   ] = await Promise.all([
@@ -78,6 +81,7 @@ export async function loadRemoteSnapshot(): Promise<RemoteSnapshot | null> {
     supabase.from('order_items').select('*'),
     supabase.from('movements').select('*').order('created_at', { ascending: false }).limit(300),
     supabase.from('price_history').select('*').order('created_at', { ascending: false }).limit(200),
+    supabase.from('quotes').select('*').order('created_at', { ascending: false }).limit(200),
     supabase.from('authorized_users').select('*').order('added_at'),
     supabase.from('sync_logs').select('*').order('created_at', { ascending: false }).limit(80),
   ]);
@@ -217,7 +221,21 @@ export async function loadRemoteSnapshot(): Promise<RemoteSnapshot | null> {
     detail: s.detail || '',
   }));
 
-  return { books, locations, balances, orders, movements, priceHistory, users, syncLogs };
+  const issuedQuotes: IssuedQuote[] = (quotesRes.data || []).map((q) => ({
+    id: q.id,
+    date: q.created_at,
+    tier: q.tier,
+    authorName: q.author_name,
+    bookTitle: q.book_title || undefined,
+    validityDays: Number(q.validity_days) || 20,
+    editionItems: Array.isArray(q.edition_items) ? q.edition_items : [],
+    printItems: Array.isArray(q.print_items) ? q.print_items : [],
+    editionTotal: Number(q.edition_total) || 0,
+    notes: q.notes || undefined,
+    createdBy: q.created_by || '',
+  }));
+
+  return { books, locations, balances, orders, issuedQuotes, movements, priceHistory, users, syncLogs };
 }
 
 export async function pushBookToSupabase(book: Book) {
@@ -282,7 +300,50 @@ export async function pushMovementToSupabase(mov: Movement): Promise<string | nu
     console.error('pushMovementToSupabase insert error:', error.message);
     return error.message;
   }
+  scheduleSheetsAutoSync();
   return null;
+}
+
+let sheetsSyncTimer: ReturnType<typeof setTimeout> | null = null;
+/**
+ * Agrupa múltiples movimientos seguidos (ej. Escaneo Rápido) en una sola llamada
+ * a la Edge Function sync-sheets para actualizar la pestaña mensual en vivo sin saturar la API.
+ */
+export function scheduleSheetsAutoSync() {
+  if (!supabase) return;
+  if (sheetsSyncTimer) clearTimeout(sheetsSyncTimer);
+  sheetsSyncTimer = setTimeout(() => {
+    sheetsSyncTimer = null;
+    void supabase?.functions.invoke('sync-sheets').catch((err) => {
+      console.warn('Auto sync-sheets warning:', err);
+    });
+  }, 3000);
+}
+
+export async function pushQuoteToSupabase(q: IssuedQuote): Promise<string | null> {
+  if (!supabase) return null;
+  const { error } = await supabase.from('quotes').insert({
+    id: q.id,
+    tier: q.tier,
+    author_name: q.authorName,
+    book_title: q.bookTitle || null,
+    validity_days: q.validityDays,
+    edition_items: q.editionItems,
+    print_items: q.printItems,
+    edition_total: Math.round(q.editionTotal),
+    notes: q.notes || null,
+    created_by: q.createdBy,
+    created_at: q.date,
+  });
+  if (error) console.error('pushQuoteToSupabase error:', error.message);
+  return error?.message || null;
+}
+
+export async function deleteQuoteFromSupabase(id: string): Promise<string | null> {
+  if (!supabase) return null;
+  const { error } = await supabase.from('quotes').delete().eq('id', id);
+  if (error) console.error('deleteQuoteFromSupabase error:', error.message);
+  return error?.message || null;
 }
 
 export async function pushLocationToSupabase(loc: Location): Promise<string | null> {

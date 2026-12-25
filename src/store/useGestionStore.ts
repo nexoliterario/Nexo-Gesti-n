@@ -37,6 +37,7 @@ import {
   deleteBookFromSupabase,
   deleteLocationFromSupabase,
   deleteOrderFromSupabase,
+  deleteQuoteFromSupabase,
   loadRemoteSnapshot,
   pushAuthorizedUserToSupabase,
   pushBalanceToSupabase,
@@ -45,6 +46,7 @@ import {
   pushMovementToSupabase,
   pushOrderToSupabase,
   pushPriceHistoryToSupabase,
+  pushQuoteToSupabase,
   updateOrderInSupabase,
 } from '../services/supabaseSync';
 
@@ -264,6 +266,7 @@ export const useGestionStore = create<GestionState>()(
             locations: snap.locations.length > 0 ? snap.locations : state.locations,
             balances: snap.balances,
             orders: snap.orders,
+            issuedQuotes: snap.issuedQuotes.length > 0 ? snap.issuedQuotes : state.issuedQuotes,
             movements: mergedMovements,
             priceHistory: snap.priceHistory,
             users: snap.users.length > 0 ? snap.users : state.users,
@@ -1288,12 +1291,16 @@ export const useGestionStore = create<GestionState>()(
         set((state) => ({
           issuedQuotes: [entry, ...state.issuedQuotes].slice(0, 200),
         }));
+        void pushQuoteToSupabase(entry).then((err) => {
+          if (err) get().showToast(`Error guardando presupuesto: ${err}`, 'warning');
+        });
       },
 
       deleteIssuedQuote: (id) => {
         set((state) => ({
           issuedQuotes: state.issuedQuotes.filter((q) => q.id !== id),
         }));
+        void deleteQuoteFromSupabase(id);
         get().showToast('Presupuesto eliminado del registro', 'info');
       },
 

@@ -8,9 +8,40 @@
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const ba = enc.encode(a);
+  const bb = enc.encode(b);
+  if (ba.length !== bb.length) return false;
+  let diff = 0;
+  for (let i = 0; i < ba.length; i++) diff |= ba[i] ^ bb[i];
+  return diff === 0;
+}
+
 serve(async (req) => {
   if (req.method !== 'POST') {
     return new Response('Method not allowed', { status: 405 });
+  }
+
+  // Verificación obligatoria de secreto compartido (fail-closed)
+  const expectedSecret = Deno.env.get('SITIOSIMPLE_WEBHOOK_SECRET');
+  if (!expectedSecret) {
+    return new Response(
+      JSON.stringify({ ok: false, error: 'SITIOSIMPLE_WEBHOOK_SECRET no configurado' }),
+      { status: 500, headers: { 'Content-Type': 'application/json' } }
+    );
+  }
+  const url = new URL(req.url);
+  const providedSecret =
+    req.headers.get('x-webhook-secret') ||
+    req.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ||
+    url.searchParams.get('secret') ||
+    '';
+  if (!providedSecret || !timingSafeEqual(providedSecret, expectedSecret)) {
+    return new Response(
+      JSON.stringify({ ok: false, error: 'Unauthorized webhook' }),
+      { status: 401, headers: { 'Content-Type': 'application/json' } }
+    );
   }
 
   const payload = await req.json();

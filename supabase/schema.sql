@@ -146,7 +146,22 @@ create table if not exists public.price_history (
   created_at timestamptz not null default now()
 );
 
--- 7. Logs de sincronización (Google Sheets + SitioSimple)
+-- 7. Presupuestos emitidos (compartidos en la nube)
+create table if not exists public.quotes (
+  id text primary key,
+  tier text not null check (tier in ('BASICO', 'INTERMEDIO', 'PREMIUM')),
+  author_name text not null,
+  book_title text,
+  validity_days integer not null default 20,
+  edition_items jsonb not null default '[]'::jsonb,
+  print_items jsonb not null default '[]'::jsonb,
+  edition_total integer not null default 0,
+  notes text,
+  created_by text,
+  created_at timestamptz not null default now()
+);
+
+-- 8. Logs de sincronización (Google Sheets + SitioSimple)
 create table if not exists public.sync_logs (
   id uuid primary key default gen_random_uuid(),
   target text not null,
@@ -165,6 +180,7 @@ alter table public.orders enable row level security;
 alter table public.order_items enable row level security;
 alter table public.movements enable row level security;
 alter table public.price_history enable row level security;
+alter table public.quotes enable row level security;
 alter table public.sync_logs enable row level security;
 
 -- Usuarios autorizados: solo admin gestiona, cada usuario puede verificar si está activo
@@ -182,8 +198,20 @@ create policy "order_items_all" on public.order_items for all using (public.is_a
 create policy "movements_all" on public.movements for all using (public.is_authorized_user()) with check (public.is_authorized_user());
 create policy "price_history_read" on public.price_history for select using (public.is_authorized_user());
 create policy "price_history_write" on public.price_history for insert with check (public.is_admin_user());
+create policy "quotes_insert" on public.quotes for insert with check (public.is_authorized_user());
+create policy "quotes_admin_select" on public.quotes for select using (public.is_admin_user());
+create policy "quotes_admin_delete" on public.quotes for delete using (public.is_admin_user());
 create policy "sync_logs_read" on public.sync_logs for select using (public.is_authorized_user());
+
+-- 9. Permisos PostgreSQL para authenticated y service_role (las políticas RLS filtran las filas)
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated, service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+alter default privileges in schema public grant select, insert, update, delete on tables to authenticated, service_role;
+alter default privileges in schema public grant usage, select on sequences to authenticated, service_role;
+grant execute on function public.is_authorized_user() to authenticated, service_role;
+grant execute on function public.is_admin_user() to authenticated, service_role;
 
 -- IMPORTANTE: reemplazar con TU correo de Google antes de ejecutar
 -- insert into public.authorized_users (email, name, role, active)
--- values ('tu-correo@gmail.com', 'Admin Nexo', 'admin', true);
+-- values ('cardozo.aragon@gmail.com', 'Admin Nexo', 'admin', true);
