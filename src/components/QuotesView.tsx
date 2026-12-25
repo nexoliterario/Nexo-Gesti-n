@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { FileText, Printer, Plus, Trash2, RotateCcw, Check } from 'lucide-react';
 import { formatARS, formatDateShort } from '../utils/format';
+import { useGestionStore } from '../store/useGestionStore';
 
 type TierId = 'BASICO' | 'INTERMEDIO' | 'PREMIUM';
 
@@ -553,6 +554,9 @@ function openQuotePrintWindow(params: {
 }
 
 export function QuotesView() {
+  const recordIssuedQuote = useGestionStore((s) => s.recordIssuedQuote);
+  const showToast = useGestionStore((s) => s.showToast);
+
   const [selectedTierId, setSelectedTierId] = useState<TierId>('INTERMEDIO');
   const [authorName, setAuthorName] = useState('');
   const [bookTitle, setBookTitle] = useState('');
@@ -637,6 +641,21 @@ export function QuotesView() {
   };
 
   const handleGeneratePdf = () => {
+    recordIssuedQuote({
+      tier: activeTier.id,
+      authorName: authorName.trim() || 'Sin nombre especificado',
+      bookTitle: bookTitle.trim() || undefined,
+      validityDays,
+      editionItems: editionItems
+        .filter((i) => i.enabled)
+        .map((i) => ({ title: i.title, price: i.price })),
+      printItems: printItems
+        .filter((i) => i.enabled)
+        .map((i) => ({ title: i.title, price: i.price })),
+      editionTotal,
+      notes: notes.trim() || undefined,
+    });
+    showToast('Presupuesto registrado en Admin y listo para imprimir');
     openQuotePrintWindow({
       tier: activeTier,
       authorName,

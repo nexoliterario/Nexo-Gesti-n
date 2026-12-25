@@ -150,6 +150,20 @@ export interface SyncLog {
   detail: string;
 }
 
+export interface IssuedQuote {
+  id: string;
+  date: string;
+  tier: 'BASICO' | 'INTERMEDIO' | 'PREMIUM';
+  authorName: string;
+  bookTitle?: string;
+  validityDays: number;
+  editionItems: Array<{ title: string; price: number }>;
+  printItems: Array<{ title: string; price: number }>;
+  editionTotal: number;
+  notes?: string;
+  createdBy: string;
+}
+
 export type ActiveTab =
   | 'catalogo'
   | 'presupuestos'

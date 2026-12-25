@@ -6,6 +6,7 @@ import type {
   Book,
   BookType,
   CartItem,
+  IssuedQuote,
   Location,
   Movement,
   Order,
@@ -66,6 +67,7 @@ interface GestionState {
   movements: Movement[];
   priceHistory: PriceHistoryEntry[];
   orders: Order[];
+  issuedQuotes: IssuedQuote[];
   users: AuthorizedUser[];
   syncLogs: SyncLog[];
 
@@ -108,6 +110,7 @@ interface GestionState {
   // Stock & Custody Movements
   adjustDepotStock: (bookId: string, delta: number, mode: 'INGRESO' | 'AJUSTE', note?: string) => void;
   setDepotStockExact: (bookId: string, exactQty: number, note?: string) => void;
+  setLocationStockExact: (bookId: string, locationId: string, exactQty: number, note?: string) => void;
   transferReturnFromLocation: (bookId: string, locationId: string, qty: number, note?: string) => void;
   liquidateSaleFromLocation: (bookId: string, locationId: string, qty: number, note?: string) => void;
   recordStoreSale: (bookId: string, qty: number, externalRef?: string) => void;
@@ -130,6 +133,10 @@ interface GestionState {
   updateOrderStatus: (orderId: string, status: OrderStatus) => void;
   updateOrderDetails: (orderId: string, patch: Partial<Pick<Order, 'notes' | 'status'>>) => void;
   deleteOrder: (orderId: string) => void;
+
+  // Issued Quotes (Presupuestos)
+  recordIssuedQuote: (quote: Omit<IssuedQuote, 'id' | 'date' | 'createdBy'>) => void;
+  deleteIssuedQuote: (id: string) => void;
 
   // Admin Users
   addAuthorizedUser: (email: string, name: string, role: UserRole) => void;
@@ -178,6 +185,7 @@ export const useGestionStore = create<GestionState>()(
       movements: [],
       priceHistory: [],
       orders: [],
+      issuedQuotes: [],
       users: SEED_USERS,
       syncLogs: [],
 
@@ -484,6 +492,58 @@ export const useGestionStore = create<GestionState>()(
         const delta = Math.max(0, Math.round(exactQty)) - current;
         if (delta === 0) return;
         get().adjustDepotStock(bookId, delta, 'AJUSTE', note);
+      },
+
+      setLocationStockExact: (bookId, locationId, exactQty, note) => {
+        if (locationId === DEPOT_LOCATION_ID) {
+          get().setDepotStockExact(bookId, exactQty, note);
+          return;
+        }
+        const book = get().books.find((b) => b.id === bookId);
+        const loc = get().locations.find((l) => l.id === locationId);
+        if (!book || !loc) return;
+        const safeQty = Math.max(0, Math.round(exactQty));
+        const current = get().getLocationStock(bookId, locationId);
+        const delta = safeQty - current;
+        if (delta === 0) return;
+
+        const now = new Date().toISOString();
+        const userLabel = get().currentUser
+          ? `${get().currentUser!.name} (${get().currentUser!.email})`
+          : 'sistema';
+
+        const mov: Movement = {
+          id: uid('mov'),
+          date: now,
+          bookId,
+          isbn: book.isbn,
+          bookTitle: book.title,
+          type: 'AJUSTE',
+          quantity: delta,
+          toLocationId: delta > 0 ? locationId : undefined,
+          fromLocationId: delta < 0 ? locationId : undefined,
+          userEmail: userLabel,
+          note: note || `Ajuste manual en ${loc.name} (${current} → ${safeQty} u.)`,
+        };
+
+        set((state) => ({
+          balances: setBalanceQty(state.balances, bookId, locationId, safeQty, now),
+          movements: [mov, ...state.movements].slice(0, 500),
+          syncLogs: [
+            {
+              id: uid('sync'),
+              date: now,
+              target: 'GOOGLE_SHEETS' as const,
+              action: `Ajuste stock en ${loc.name}`,
+              detail: `${book.title}: ${current} → ${safeQty} u. (${userLabel})`,
+              status: 'PENDIENTE' as const,
+            },
+            ...state.syncLogs,
+          ].slice(0, 80),
+        }));
+
+        void pushBalanceToSupabase(bookId, locationId, safeQty);
+        void pushMovementToSupabase(mov);
       },
 
       transferReturnFromLocation: (bookId, locationId, qty, note) => {
@@ -949,6 +1009,26 @@ export const useGestionStore = create<GestionState>()(
         get().showToast(`Remito eliminado: ${target.number}`, 'info');
       },
 
+      recordIssuedQuote: (quote) => {
+        const currentUser = get().currentUser;
+        const entry: IssuedQuote = {
+          ...quote,
+          id: uid('qte'),
+          date: new Date().toISOString(),
+          createdBy: currentUser ? `${currentUser.name} (${currentUser.email})` : 'sistema',
+        };
+        set((state) => ({
+          issuedQuotes: [entry, ...state.issuedQuotes].slice(0, 200),
+        }));
+      },
+
+      deleteIssuedQuote: (id) => {
+        set((state) => ({
+          issuedQuotes: state.issuedQuotes.filter((q) => q.id !== id),
+        }));
+        get().showToast('Presupuesto eliminado del registro', 'info');
+      },
+
       addAuthorizedUser: (email, name, role) => {
         const clean = email.trim().toLowerCase();
         if (!clean) return;
@@ -1036,6 +1116,7 @@ export const useGestionStore = create<GestionState>()(
         movements: state.movements,
         priceHistory: state.priceHistory,
         orders: state.orders,
+        issuedQuotes: state.issuedQuotes,
         users: state.users,
         syncLogs: state.syncLogs,
         cartItems: state.cartItems,

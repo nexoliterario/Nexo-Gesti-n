@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ShieldCheck,
   UserPlus,
@@ -11,11 +11,12 @@ import {
   Edit3,
   Check,
   X,
+  Download,
 } from 'lucide-react';
 import { useGestionStore } from '../store/useGestionStore';
 import type { OrderStatus, UserRole } from '../types/domain';
 import { GOOGLE_SHEET_URL, isSupabaseConfigured } from '../lib/supabase';
-import { formatARS, formatAuthorDisplay, formatDateShort, formatDateTime } from '../utils/format';
+import { downloadCsv, formatARS, formatAuthorDisplay, formatDateShort, formatDateTime } from '../utils/format';
 
 export function AdminView() {
   const currentUser = useGestionStore((s) => s.currentUser);
@@ -23,6 +24,8 @@ export function AdminView() {
   const books = useGestionStore((s) => s.books);
   const locations = useGestionStore((s) => s.locations);
   const orders = useGestionStore((s) => s.orders);
+  const issuedQuotes = useGestionStore((s) => s.issuedQuotes);
+  const movements = useGestionStore((s) => s.movements);
   const syncLogs = useGestionStore((s) => s.syncLogs);
   const priceHistory = useGestionStore((s) => s.priceHistory);
 
@@ -32,15 +35,70 @@ export function AdminView() {
   const deleteBook = useGestionStore((s) => s.deleteBook);
   const deleteLocation = useGestionStore((s) => s.deleteLocation);
   const deleteOrder = useGestionStore((s) => s.deleteOrder);
+  const deleteIssuedQuote = useGestionStore((s) => s.deleteIssuedQuote);
   const updateOrderDetails = useGestionStore((s) => s.updateOrderDetails);
 
   const [newEmail, setNewEmail] = useState('');
   const [newName, setNewName] = useState('');
   const [newRole, setNewRole] = useState<UserRole>('operador');
-  const [mgmtTab, setMgmtTab] = useState<'REMITOS' | 'LIBRERIAS' | 'TITULOS'>('REMITOS');
+  const [mgmtTab, setMgmtTab] = useState<'REMITOS' | 'PRESUPUESTOS' | 'MOVIMIENTOS' | 'LIBRERIAS' | 'TITULOS'>('REMITOS');
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [editOrderNotes, setEditOrderNotes] = useState('');
   const [editOrderStatus, setEditOrderStatus] = useState<OrderStatus>('CONFIRMADO');
+
+  // Filtros del log de stock
+  const [logDate, setLogDate] = useState('');
+  const [logUser, setLogUser] = useState('ALL');
+  const [logLocation, setLogLocation] = useState('ALL');
+  const [logBook, setLogBook] = useState('');
+
+  const logUserOptions = useMemo(() => {
+    const set = new Set<string>();
+    movements.forEach((m) => {
+      if (m.userEmail) set.add(m.userEmail);
+    });
+    return Array.from(set).sort();
+  }, [movements]);
+
+  const filteredMovements = useMemo(() => {
+    const q = logBook.trim().toLowerCase();
+    return movements.filter((m) => {
+      if (logDate && !m.date.startsWith(logDate)) return false;
+      if (logUser !== 'ALL' && m.userEmail !== logUser) return false;
+      if (logLocation !== 'ALL') {
+        if (m.toLocationId !== logLocation && m.fromLocationId !== logLocation) return false;
+      }
+      if (q) {
+        const hit =
+          m.bookTitle.toLowerCase().includes(q) ||
+          (m.isbn || '').toLowerCase().includes(q) ||
+          (m.note || '').toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      return true;
+    });
+  }, [movements, logDate, logUser, logLocation, logBook]);
+
+  const handleExportMovementsCsv = () => {
+    downloadCsv(
+      'nexo-log-stock.csv',
+      ['FECHA', 'LIBRO', 'ISBN', 'TIPO', 'UBICACIÓN', 'CAMBIO', 'USUARIO', 'NOTA'],
+      filteredMovements.map((m) => {
+        const locId = m.toLocationId || m.fromLocationId;
+        const locName = locations.find((l) => l.id === locId)?.name || 'Depósito Nexo';
+        return [
+          formatDateTime(m.date),
+          m.bookTitle,
+          m.isbn || '',
+          m.type,
+          locName,
+          m.quantity,
+          m.userEmail || 'sistema',
+          m.note || '',
+        ];
+      })
+    );
+  };
 
   if (currentUser?.role !== 'admin') {
     return (
@@ -166,6 +224,8 @@ export function AdminView() {
           <div className="flex gap-1.5 flex-wrap">
             {([
               { id: 'REMITOS', label: `Remitos (${orders.length})` },
+              { id: 'PRESUPUESTOS', label: `Presupuestos (${issuedQuotes.length})` },
+              { id: 'MOVIMIENTOS', label: `Log Stock (${movements.length})` },
               { id: 'LIBRERIAS', label: `Librerías (${locations.filter((l) => !l.isDepot).length})` },
               { id: 'TITULOS', label: `Títulos (${books.length})` },
             ] as const).map((t) => (
@@ -271,6 +331,206 @@ export function AdminView() {
                 </div>
               ))
             )}
+          </div>
+        )}
+
+        {mgmtTab === 'PRESUPUESTOS' && (
+          <div className="divide-y divide-[#0D0D0F]/10 border-2 border-[#0D0D0F] rounded-[10px] overflow-hidden max-h-96 overflow-y-auto">
+            {issuedQuotes.length === 0 ? (
+              <div className="p-5 text-center text-xs text-[#5A5A66]">
+                Todavía no se emitieron presupuestos.
+              </div>
+            ) : (
+              issuedQuotes.map((q) => (
+                <div key={q.id} className="p-3.5 bg-white space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-xs text-[#0D0D0F] flex items-center gap-2 flex-wrap">
+                        <span>{q.authorName}</span>
+                        {q.bookTitle && (
+                          <span className="font-normal text-[#5A5A66]">· {q.bookTitle}</span>
+                        )}
+                        <span className="font-mono-nexo text-[9px] uppercase px-1.5 py-0.5 rounded bg-[#F5D000] border border-[#0D0D0F]">
+                          PLAN {q.tier}
+                        </span>
+                      </div>
+                      <div className="font-mono-nexo text-[10px] text-[#5A5A66] mt-0.5">
+                        {formatDateTime(q.date)} · Validez {q.validityDays} días · Emitido por:{' '}
+                        <strong className="text-[#0D0D0F]">{q.createdBy}</strong>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.confirm(`¿Eliminar el presupuesto de "${q.authorName}"?`)) {
+                          deleteIssuedQuote(q.id);
+                        }
+                      }}
+                      className="nexo-icon-btn p-1.5 hover:!bg-red-600 shrink-0"
+                      title="Eliminar registro"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1">
+                    <div className="p-2 rounded-[6px] bg-[#F4F1E8] border border-[#0D0D0F]/15 space-y-1">
+                      <div className="font-mono-nexo text-[9px] uppercase font-bold text-[#901D78]">
+                        Edición y servicios
+                      </div>
+                      {q.editionItems.map((it, idx) => (
+                        <div key={idx} className="flex justify-between gap-2">
+                          <span className="truncate">{it.title}</span>
+                          <span className="font-mono-nexo font-bold shrink-0">
+                            {it.price > 0 ? formatARS(it.price) : 'Incluido'}
+                          </span>
+                        </div>
+                      ))}
+                      <div className="flex justify-between gap-2 pt-1 border-t border-[#0D0D0F]/15 font-bold">
+                        <span>Total edición</span>
+                        <span className="font-mono-nexo text-[#901D78]">{formatARS(q.editionTotal)}</span>
+                      </div>
+                    </div>
+
+                    <div className="p-2 rounded-[6px] bg-[#F7EAF4] border border-[#901D78]/25 space-y-1">
+                      <div className="font-mono-nexo text-[9px] uppercase font-bold text-[#901D78]">
+                        Impresión (estimado)
+                      </div>
+                      {q.printItems.length === 0 ? (
+                        <div className="text-[#5A5A66]">Sin tirada incluida</div>
+                      ) : (
+                        q.printItems.map((it, idx) => (
+                          <div key={idx} className="flex justify-between gap-2">
+                            <span className="truncate">{it.title}</span>
+                            <span className="font-mono-nexo font-bold shrink-0">
+                              {it.price > 0 ? formatARS(it.price) : 'A cotizar'}
+                            </span>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                  {q.notes && (
+                    <div className="text-[11px] text-[#5A5A66] italic">Notas: {q.notes}</div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {mgmtTab === 'MOVIMIENTOS' && (
+          <div className="space-y-3">
+            {/* Barra de filtros */}
+            <div className="p-3 rounded-[10px] bg-[#F4F1E8] border-2 border-[#0D0D0F] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+              <input
+                type="date"
+                value={logDate}
+                onChange={(e) => setLogDate(e.target.value)}
+                className="nexo-input px-2.5 py-1.5 text-xs"
+                title="Filtrar por fecha"
+              />
+              <select
+                value={logUser}
+                onChange={(e) => setLogUser(e.target.value)}
+                className="nexo-input px-2.5 py-1.5 text-xs"
+              >
+                <option value="ALL">Todos los usuarios</option>
+                {logUserOptions.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={logLocation}
+                onChange={(e) => setLogLocation(e.target.value)}
+                className="nexo-input px-2.5 py-1.5 text-xs"
+              >
+                <option value="ALL">Todas las ubicaciones</option>
+                {locations.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.name}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={logBook}
+                onChange={(e) => setLogBook(e.target.value)}
+                placeholder="Buscar libro o ISBN..."
+                className="nexo-input px-2.5 py-1.5 text-xs"
+              />
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLogDate('');
+                    setLogUser('ALL');
+                    setLogLocation('ALL');
+                    setLogBook('');
+                  }}
+                  className="flex-1 nexo-btn bg-white px-2 py-1.5 text-xs"
+                >
+                  Limpiar
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportMovementsCsv}
+                  className="nexo-btn nexo-btn-primary px-2.5 py-1.5 text-xs inline-flex items-center gap-1"
+                  title="Exportar resultados a CSV"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  CSV
+                </button>
+              </div>
+            </div>
+
+            <div className="text-[11px] font-mono-nexo text-[#5A5A66]">
+              Mostrando <strong>{filteredMovements.length}</strong> de {movements.length} movimientos
+            </div>
+
+            <div className="divide-y divide-[#0D0D0F]/10 border-2 border-[#0D0D0F] rounded-[10px] overflow-hidden max-h-96 overflow-y-auto">
+              {filteredMovements.length === 0 ? (
+                <div className="p-5 text-center text-xs text-[#5A5A66]">
+                  No hay movimientos que coincidan con esos filtros.
+                </div>
+              ) : (
+                filteredMovements.map((m) => {
+                  const locId = m.toLocationId || m.fromLocationId;
+                  const locName = locations.find((l) => l.id === locId)?.name || 'Depósito Nexo';
+                  const isPos = m.quantity > 0;
+                  return (
+                    <div key={m.id} className="p-3 bg-white flex items-start justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#0D0D0F] truncate">
+                          {m.bookTitle}{' '}
+                          <span className="font-mono-nexo text-[9px] uppercase px-1.5 py-0.5 rounded bg-[#F4F1E8] border border-[#0D0D0F]/20">
+                            {m.type}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#5A5A66] mt-0.5">
+                          <strong className="text-[#901D78]">{locName}</strong>
+                          {m.note ? ` · ${m.note}` : ''}
+                        </div>
+                        <div className="font-mono-nexo text-[10px] text-[#5A5A66] mt-0.5">
+                          {formatDateTime(m.date)} · Por:{' '}
+                          <strong className="text-[#0D0D0F]">{m.userEmail || 'sistema'}</strong>
+                        </div>
+                      </div>
+                      <span
+                        className={`font-mono-nexo font-bold text-xs px-2 py-1 rounded border shrink-0 ${
+                          isPos
+                            ? 'bg-[#F7EAF4] text-[#901D78] border-[#901D78]'
+                            : 'bg-[#F5D000]/30 text-[#0D0D0F] border-[#0D0D0F]'
+                        }`}
+                      >
+                        {isPos ? `+${m.quantity}` : m.quantity} u.
+                      </span>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
         )}
 

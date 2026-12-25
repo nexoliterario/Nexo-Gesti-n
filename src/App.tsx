@@ -91,6 +91,9 @@ export default function App() {
   }
 
   const cartUnits = cartItems.reduce((s, i) => s + i.quantity, 0);
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => item.id !== 'admin' || currentUser.role === 'admin'
+  );
 
   return (
     <div className="min-h-screen bg-[#F4F1E8] text-[#1C1C22] flex flex-col lg:flex-row">
@@ -102,7 +105,7 @@ export default function App() {
           </div>
 
           <nav className="space-y-1.5">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
               return (
@@ -180,8 +183,12 @@ export default function App() {
       </div>
 
       {/* Bottom Tab Bar móvil */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0D0D0F] text-white border-t-2 border-[#901D78] pb-[env(safe-area-inset-bottom)] grid grid-cols-6">
-        {NAV_ITEMS.map((item) => {
+      <nav
+        className={`lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0D0D0F] text-white border-t-2 border-[#901D78] pb-[env(safe-area-inset-bottom)] grid ${
+          visibleNavItems.length === 6 ? 'grid-cols-6' : 'grid-cols-5'
+        }`}
+      >
+        {visibleNavItems.map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (

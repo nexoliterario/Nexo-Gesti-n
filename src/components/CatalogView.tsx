@@ -29,6 +29,7 @@ export function CatalogView() {
   const bulkUpdatePrices = useGestionStore((s) => s.bulkUpdatePrices);
   const upsertBook = useGestionStore((s) => s.upsertBook);
   const setDepotStockExact = useGestionStore((s) => s.setDepotStockExact);
+  const setLocationStockExact = useGestionStore((s) => s.setLocationStockExact);
 
   const isAdmin = currentUser?.role === 'admin';
 
@@ -789,15 +790,41 @@ export function CatalogView() {
                             {loc.defaultSplit.authorPct}
                           </div>
                         </div>
-                        <span
-                          className={`font-mono-nexo font-bold text-xs px-2.5 py-1 rounded-[6px] border shrink-0 ${
-                            qty > 0
-                              ? 'bg-[#901D78] text-white border-[#0D0D0F]'
-                              : 'bg-[#F4F1E8] text-[#5A5A66] border-[#0D0D0F]/20'
-                          }`}
-                        >
-                          {qty} u.
-                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLocationStockExact(detailBook.id, loc.id, Math.max(0, qty - 1))
+                            }
+                            className="nexo-icon-btn w-7 h-7 flex items-center justify-center font-bold text-xs"
+                            aria-label={`Restar 1 en ${loc.name}`}
+                          >
+                            −
+                          </button>
+                          <input
+                            type="number"
+                            min={0}
+                            value={qty}
+                            onChange={(e) =>
+                              setLocationStockExact(
+                                detailBook.id,
+                                loc.id,
+                                Math.max(0, Number(e.target.value) || 0)
+                              )
+                            }
+                            className={`nexo-input w-14 px-1.5 py-1 text-center font-mono-nexo font-bold text-xs ${
+                              qty > 0 ? 'border-[#901D78] text-[#901D78]' : ''
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setLocationStockExact(detailBook.id, loc.id, qty + 1)}
+                            className="nexo-icon-btn w-7 h-7 flex items-center justify-center font-bold text-xs"
+                            aria-label={`Sumar 1 en ${loc.name}`}
+                          >
+                            +
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
