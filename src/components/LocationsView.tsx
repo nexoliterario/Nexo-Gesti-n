@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Building2, Plus, Undo2, BadgeDollarSign, Download, Users } from 'lucide-react';
+import { Building2, Plus, Undo2, BadgeDollarSign, Download, ArrowRight } from 'lucide-react';
 import { useGestionStore } from '../store/useGestionStore';
 import { DEFAULT_BOOKSTORE_SPLIT, downloadCsv, formatARS } from '../utils/format';
 
@@ -7,7 +7,7 @@ export function LocationsView() {
   const books = useGestionStore((s) => s.books);
   const locations = useGestionStore((s) => s.locations);
   const balances = useGestionStore((s) => s.balances);
-  const orders = useGestionStore((s) => s.orders);
+  const setActiveTab = useGestionStore((s) => s.setActiveTab);
 
   const addLocation = useGestionStore((s) => s.addLocation);
   const transferReturnFromLocation = useGestionStore((s) => s.transferReturnFromLocation);
@@ -35,37 +35,6 @@ export function LocationsView() {
       .filter((x): x is NonNullable<typeof x> => Boolean(x))
       .sort((a, b) => a.location.name.localeCompare(b.location.name));
   }, [balances, books, locations, selectedLocId]);
-
-  const authorSummary = useMemo(() => {
-    const map = new Map<
-      string,
-      { author: string; unitsStore: number; unitsLib: number; nexoStore: number; nexoLib: number; authorTotal: number }
-    >();
-    orders
-      .filter((o) => o.status === 'LIQUIDADO')
-      .forEach((o) => {
-        o.items.forEach((it) => {
-          const cur = map.get(it.author) || {
-            author: it.author,
-            unitsStore: 0,
-            unitsLib: 0,
-            nexoStore: 0,
-            nexoLib: 0,
-            authorTotal: 0,
-          };
-          if (o.channel === 'STORE') {
-            cur.unitsStore += it.quantity;
-            cur.nexoStore += it.nexoAmount;
-          } else {
-            cur.unitsLib += it.quantity;
-            cur.nexoLib += it.nexoAmount;
-          }
-          cur.authorTotal += it.authorAmount;
-          map.set(it.author, cur);
-        });
-      });
-    return Array.from(map.values()).sort((a, b) => b.authorTotal - a.authorTotal);
-  }, [orders]);
 
   const handleAddBookstore = () => {
     if (!newName.trim()) return;
@@ -243,57 +212,24 @@ export function LocationsView() {
         )}
       </div>
 
-      {/* Rendición unificada a autores */}
-      <div className="nexo-card overflow-hidden">
-        <div className="p-4 border-b-2 border-[#0D0D0F] bg-[#F7EAF4] flex items-center justify-between">
-          <div>
-            <h3 className="font-display font-bold text-[#0D0D0F] flex items-center gap-2">
-              <Users className="w-4 h-4 text-[#901D78]" />
-              Rendición a autores (Librerías 50% + Store 50%)
-            </h3>
-            <p className="text-[11px] text-[#5A5A66]">
-              Suma automáticamente todas las ventas en estado <strong>LIQUIDADO</strong> de ambos canales.
-            </p>
+      {/* Acceso rápido a reportes y rendiciones */}
+      <div className="nexo-card p-4 bg-[#F7EAF4] border-[#901D78] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <div className="font-display font-bold text-sm text-[#0D0D0F]">
+            ¿Buscás la rendición a autores o reportes de venta?
           </div>
-          <span className="font-mono-nexo text-[11px] text-[#901D78] font-bold">
-            {bookstores.length} librerías activas
-          </span>
+          <p className="text-xs text-[#5A5A66]">
+            Ahora se gestionan centralizados en <strong>Ventas</strong> ({bookstores.length} librerías activas).
+          </p>
         </div>
-
-        {authorSummary.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[#5A5A66]">
-            Aún no hay ventas liquidadas para rendir.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
-              <thead>
-                <tr className="bg-[#0D0D0F] text-white font-mono-nexo text-[10px] uppercase">
-                  <th className="py-2.5 px-3.5">Autor</th>
-                  <th className="py-2.5 px-3 text-center">Store (50%)</th>
-                  <th className="py-2.5 px-3 text-center">Librerías (20%)</th>
-                  <th className="py-2.5 px-3.5 text-right">A rendir Autor (50%)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#0D0D0F]/10">
-                {authorSummary.map((row) => (
-                  <tr key={row.author}>
-                    <td className="py-2.5 px-3.5 font-bold text-xs">{row.author}</td>
-                    <td className="py-2.5 px-3 text-center font-mono-nexo text-xs">
-                      {row.unitsStore} u. · {formatARS(row.nexoStore)}
-                    </td>
-                    <td className="py-2.5 px-3 text-center font-mono-nexo text-xs">
-                      {row.unitsLib} u. · {formatARS(row.nexoLib)}
-                    </td>
-                    <td className="py-2.5 px-3.5 text-right font-display font-bold text-[#901D78]">
-                      {formatARS(row.authorTotal)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={() => setActiveTab('ventas')}
+          className="nexo-btn nexo-btn-primary px-4 py-2 text-xs inline-flex items-center gap-1.5 self-start shrink-0"
+        >
+          Ir a Ventas
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
       </div>
     </div>
   );

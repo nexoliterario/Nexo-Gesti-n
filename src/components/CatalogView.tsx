@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Search,
   Plus,
@@ -36,6 +36,17 @@ export function CatalogView() {
   const [query, setQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | BookType>('ALL');
   const [onlyMissingIsbn, setOnlyMissingIsbn] = useState(false);
+  const [sortBy, setSortBy] = useState<'title' | 'price' | 'stock'>('title');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+  const toggleSort = (field: 'title' | 'price' | 'stock') => {
+    if (sortBy === field) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortBy(field);
+      setSortDir(field === 'title' ? 'asc' : 'desc');
+    }
+  };
 
   // Modals
   const [bulkOpen, setBulkOpen] = useState(false);
@@ -51,9 +62,22 @@ export function CatalogView() {
   const [editIsbnId, setEditIsbnId] = useState<string | null>(null);
   const [editIsbnVal, setEditIsbnVal] = useState('');
 
+  // Cerrar modales con tecla Escape
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDetailBook(null);
+        setBulkOpen(false);
+        setEditBook(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const filteredBooks = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return books.filter((b) => {
+    const list = books.filter((b) => {
       if (typeFilter !== 'ALL' && b.type !== typeFilter) return false;
       if (onlyMissingIsbn && b.isbn.trim().length > 0) return false;
       if (!q) return true;
@@ -64,7 +88,13 @@ export function CatalogView() {
         b.isbn.toLowerCase().includes(q)
       );
     });
-  }, [books, query, typeFilter, onlyMissingIsbn]);
+    const mult = sortDir === 'asc' ? 1 : -1;
+    return list.sort((a, b) => {
+      if (sortBy === 'price') return (a.price - b.price) * mult;
+      if (sortBy === 'stock') return (getDepotStock(a.id) - getDepotStock(b.id)) * mult;
+      return a.title.localeCompare(b.title) * mult;
+    });
+  }, [books, query, typeFilter, onlyMissingIsbn, sortBy, sortDir, getDepotStock, balances]);
 
   const stats = useMemo(() => {
     const nexoCount = books.filter((b) => b.type === 'NEXO').length;
@@ -403,11 +433,35 @@ export function CatalogView() {
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#0D0D0F] text-white font-mono-nexo text-[10px] uppercase tracking-wider">
-                <th className="py-3 px-3.5">Libro / Autor</th>
+                <th className="py-3 px-3.5">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('title')}
+                    className="inline-flex items-center gap-1 hover:text-[#F5D000] cursor-pointer uppercase"
+                  >
+                    Libro / Autor {sortBy === 'title' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                  </button>
+                </th>
                 <th className="py-3 px-3 hidden md:table-cell">ISBN / SKU</th>
                 <th className="py-3 px-3 hidden sm:table-cell">Tipo</th>
-                <th className="py-3 px-3 text-right">Precio PVP</th>
-                <th className="py-3 px-3 text-center">Nexo / Consig.</th>
+                <th className="py-3 px-3 text-right">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('price')}
+                    className="inline-flex items-center gap-1 hover:text-[#F5D000] cursor-pointer uppercase ml-auto"
+                  >
+                    Precio PVP {sortBy === 'price' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                  </button>
+                </th>
+                <th className="py-3 px-3 text-center">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('stock')}
+                    className="inline-flex items-center gap-1 hover:text-[#F5D000] cursor-pointer uppercase mx-auto"
+                  >
+                    Nexo / Consig. {sortBy === 'stock' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                  </button>
+                </th>
                 <th className="py-3 px-3.5 text-right">Acciones</th>
               </tr>
             </thead>

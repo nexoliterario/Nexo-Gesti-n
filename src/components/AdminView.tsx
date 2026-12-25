@@ -303,7 +303,7 @@ export function AdminView() {
               Eliminar o modificar registros
             </h3>
           </div>
-          <div className="flex gap-1.5 flex-wrap">
+          <div className="flex gap-1.5 overflow-x-auto pb-1 flex-nowrap -mx-1 px-1">
             {([
               { id: 'REMITOS', label: `Remitos (${orders.length})` },
               { id: 'REPORTE', label: 'Reporte Mensual' },
@@ -316,7 +316,7 @@ export function AdminView() {
                 key={t.id}
                 type="button"
                 onClick={() => setMgmtTab(t.id)}
-                className={`nexo-btn px-3 py-1.5 text-xs ${
+                className={`nexo-btn px-3 py-1.5 text-xs whitespace-nowrap shrink-0 ${
                   mgmtTab === t.id ? 'nexo-btn-primary' : 'bg-white text-[#0D0D0F]'
                 }`}
               >
