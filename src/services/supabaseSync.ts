@@ -238,27 +238,34 @@ export async function pushBookToSupabase(book: Book) {
   });
 }
 
-export async function pushBalanceToSupabase(bookId: string, locationId: string, quantity: number) {
-  if (!supabase) return;
+export async function pushBalanceToSupabase(
+  bookId: string,
+  locationId: string,
+  quantity: number
+): Promise<string | null> {
+  if (!supabase) return null;
   if (quantity <= 0) {
-    await supabase
+    const { error } = await supabase
       .from('stock_balances')
       .delete()
       .eq('book_id', bookId)
       .eq('location_id', locationId);
-    return;
+    if (error) console.error('pushBalanceToSupabase delete error:', error.message);
+    return error?.message || null;
   }
-  await supabase.from('stock_balances').upsert({
+  const { error } = await supabase.from('stock_balances').upsert({
     book_id: bookId,
     location_id: locationId,
     quantity: Math.round(quantity),
     updated_at: new Date().toISOString(),
   });
+  if (error) console.error('pushBalanceToSupabase upsert error:', error.message);
+  return error?.message || null;
 }
 
-export async function pushMovementToSupabase(mov: Movement) {
-  if (!supabase) return;
-  await supabase.from('movements').insert({
+export async function pushMovementToSupabase(mov: Movement): Promise<string | null> {
+  if (!supabase) return null;
+  const { error } = await supabase.from('movements').insert({
     book_id: mov.bookId,
     isbn: mov.isbn || null,
     book_title: mov.bookTitle,
@@ -271,6 +278,11 @@ export async function pushMovementToSupabase(mov: Movement) {
     user_email: mov.userEmail,
     note: mov.note || null,
   });
+  if (error) {
+    console.error('pushMovementToSupabase insert error:', error.message);
+    return error.message;
+  }
+  return null;
 }
 
 export async function pushLocationToSupabase(loc: Location) {

@@ -235,16 +235,29 @@ export const useGestionStore = create<GestionState>()(
         if (!isSupabaseConfigured) return;
         const snap = await loadRemoteSnapshot();
         if (!snap) return;
-        set((state) => ({
-          books: snap.books.length > 0 ? snap.books : state.books,
-          locations: snap.locations.length > 0 ? snap.locations : state.locations,
-          balances: snap.balances,
-          orders: snap.orders,
-          movements: snap.movements,
-          priceHistory: snap.priceHistory,
-          users: snap.users.length > 0 ? snap.users : state.users,
-          syncLogs: snap.syncLogs,
-        }));
+        set((state) => {
+          // Conserva movimientos locales recientes si la tabla remota todavía no los refleja
+          const remoteMovKeys = new Set(
+            snap.movements.map((m) => `${m.bookId}|${m.type}|${m.quantity}|${m.note || ''}`)
+          );
+          const pendingLocalMovs = state.movements.filter(
+            (m) => !remoteMovKeys.has(`${m.bookId}|${m.type}|${m.quantity}|${m.note || ''}`)
+          );
+          const mergedMovements = [...pendingLocalMovs, ...snap.movements]
+            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+            .slice(0, 500);
+
+          return {
+            books: snap.books.length > 0 ? snap.books : state.books,
+            locations: snap.locations.length > 0 ? snap.locations : state.locations,
+            balances: snap.balances,
+            orders: snap.orders,
+            movements: mergedMovements,
+            priceHistory: snap.priceHistory,
+            users: snap.users.length > 0 ? snap.users : state.users,
+            syncLogs: snap.syncLogs,
+          };
+        });
       },
 
       logout: () => {
@@ -542,8 +555,12 @@ export const useGestionStore = create<GestionState>()(
           ].slice(0, 80),
         }));
 
-        void pushBalanceToSupabase(bookId, locationId, safeQty);
-        void pushMovementToSupabase(mov);
+        void pushBalanceToSupabase(bookId, locationId, safeQty).then((err) => {
+          if (err) get().showToast(`Error guardando stock: ${err}`, 'warning');
+        });
+        void pushMovementToSupabase(mov).then((err) => {
+          if (err) get().showToast(`Error guardando log: ${err}`, 'warning');
+        });
       },
 
       transferReturnFromLocation: (bookId, locationId, qty, note) => {
@@ -971,6 +988,21 @@ export const useGestionStore = create<GestionState>()(
         });
 
         void pushOrderToSupabase(order);
+        for (const item of items) {
+          const depotBal =
+            nextBalances.find((b) => b.bookId === item.bookId && b.locationId === DEPOT_LOCATION_ID)
+              ?.quantity || 0;
+          void pushBalanceToSupabase(item.bookId, DEPOT_LOCATION_ID, depotBal);
+          if (!isStore) {
+            const libBal =
+              nextBalances.find((b) => b.bookId === item.bookId && b.locationId === loc.id)
+                ?.quantity || 0;
+            void pushBalanceToSupabase(item.bookId, loc.id, libBal);
+          }
+        }
+        for (const mov of nextMovements) {
+          void pushMovementToSupabase(mov);
+        }
         get().showToast(`Pedido ${order.number} guardado (${order.totalUnits} u.)`);
         return order;
       },
@@ -1082,6 +1114,34 @@ export const useGestionStore = create<GestionState>()(
 
       triggerManualSync: (target) => {
         const now = new Date().toISOString();
+        if (target === 'GOOGLE_SHEETS' && isSupabaseConfigured && supabase) {
+          get().showToast('Sincronizando movimientos con Google Sheets...', 'info');
+          void supabase.functions
+            .invoke('sync-sheets')
+            .then(({ data, error }) => {
+              const ok = !error && data?.ok !== false;
+              const detail = error
+                ? error.message
+                : data?.ok === false
+                ? data?.error || 'Error en sync-sheets'
+                : `Sincronizados ${data?.rowsSynced ?? 0} movimientos en hoja privada`;
+              set((state) => ({
+                syncLogs: [
+                  {
+                    id: uid('sync'),
+                    date: new Date().toISOString(),
+                    target: 'GOOGLE_SHEETS' as const,
+                    action: 'Sync Google Sheets',
+                    detail,
+                    status: ok ? ('OK' as const) : ('ERROR' as const),
+                  },
+                  ...state.syncLogs,
+                ].slice(0, 80),
+              }));
+              get().showToast(ok ? detail : `Error Sheets: ${detail}`, ok ? 'success' : 'warning');
+            });
+          return;
+        }
         set((state) => ({
           syncLogs: [
             {
