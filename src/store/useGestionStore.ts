@@ -129,7 +129,7 @@ interface GestionState {
     notes?: string;
   }) => Order | null;
 
-  // Locations (LibrerÃ­as)
+  // Locations (Librerías)
   addLocation: (loc: Omit<Location, 'id' | 'isDepot' | 'active'>) => Location;
   updateLocation: (id: string, patch: Partial<Location>) => void;
   deleteLocation: (id: string) => void;
@@ -227,7 +227,7 @@ export const useGestionStore = create<GestionState>()(
         if (!found) {
           return {
             ok: false,
-            error: 'Este correo de Google no estÃ¡ en la lista blanca. Pedile acceso al administrador.',
+            error: 'Este correo de Google no está en la lista blanca. Pedile acceso al administrador.',
           };
         }
         if (!found.active) {
@@ -250,7 +250,7 @@ export const useGestionStore = create<GestionState>()(
         const snap = await loadRemoteSnapshot();
         if (!snap) return;
         set((state) => {
-          // Conserva movimientos locales recientes si la tabla remota todavÃ­a no los refleja
+          // Conserva movimientos locales recientes si la tabla remota todavía no los refleja
           const remoteMovKeys = new Set(
             snap.movements.map((m) => `${m.bookId}|${m.type}|${m.quantity}|${m.note || ''}`)
           );
@@ -354,7 +354,7 @@ export const useGestionStore = create<GestionState>()(
         get().showToast(`Guardado: ${input.title}`);
       },
 
-      updateBookPrice: (bookId, newPrice, reason = 'ActualizaciÃ³n manual') => {
+      updateBookPrice: (bookId, newPrice, reason = 'Actualización manual') => {
         const book = get().books.find((b) => b.id === bookId);
         if (!book || book.price === newPrice) return;
         const now = new Date().toISOString();
@@ -383,7 +383,7 @@ export const useGestionStore = create<GestionState>()(
               date: now,
               target: 'SITIOSIMPLE' as const,
               action: 'Actualizar precio',
-              detail: `${book.title}: $${book.price} â†’ $${newPrice}`,
+              detail: `${book.title}: $${book.price} → $${newPrice}`,
               status: 'PENDIENTE' as const,
             },
             {
@@ -391,7 +391,7 @@ export const useGestionStore = create<GestionState>()(
               date: now,
               target: 'GOOGLE_SHEETS' as const,
               action: 'Actualizar precio',
-              detail: `${book.title}: $${book.price} â†’ $${newPrice}`,
+              detail: `${book.title}: $${book.price} → $${newPrice}`,
               status: 'PENDIENTE' as const,
             },
             ...state.syncLogs,
@@ -442,7 +442,7 @@ export const useGestionStore = create<GestionState>()(
                     date: now,
                     target: 'GOOGLE_SHEETS' as const,
                     action: 'Ajuste masivo de precios',
-                    detail: `${affected} tÃ­tulos (${percentDelta > 0 ? '+' : ''}${percentDelta}% Â· ${filterType})`,
+                    detail: `${affected} títulos (${percentDelta > 0 ? '+' : ''}${percentDelta}% · ${filterType})`,
                     status: 'PENDIENTE' as const,
                   },
                   {
@@ -450,7 +450,7 @@ export const useGestionStore = create<GestionState>()(
                     date: now,
                     target: 'SITIOSIMPLE' as const,
                     action: 'Ajuste masivo de precios',
-                    detail: `${affected} tÃ­tulos (${percentDelta > 0 ? '+' : ''}${percentDelta}% Â· ${filterType})`,
+                    detail: `${affected} títulos (${percentDelta > 0 ? '+' : ''}${percentDelta}% · ${filterType})`,
                     status: 'PENDIENTE' as const,
                   },
                   ...state.syncLogs,
@@ -473,7 +473,7 @@ export const useGestionStore = create<GestionState>()(
         }));
         const updatedBook = get().books.find((b) => b.id === bookId);
         if (updatedBook) void pushBookToSupabase(updatedBook);
-        get().showToast(`ISBN guardado: ${clean || 'vacÃ­o'}`);
+        get().showToast(`ISBN guardado: ${clean || 'vacío'}`);
       },
 
       deleteBook: (bookId) => {
@@ -485,7 +485,7 @@ export const useGestionStore = create<GestionState>()(
           cartItems: state.cartItems.filter((ci) => ci.bookId !== bookId),
         }));
         void deleteBookFromSupabase(bookId);
-        get().showToast(`TÃ­tulo eliminado: ${target.title}`, 'info');
+        get().showToast(`Título eliminado: ${target.title}`, 'info');
       },
 
       adjustDepotStock: (bookId, delta, mode, note) => {
@@ -567,7 +567,7 @@ export const useGestionStore = create<GestionState>()(
           toLocationId: delta > 0 ? locationId : undefined,
           fromLocationId: delta < 0 ? locationId : undefined,
           userEmail: userLabel,
-          note: note || `Ajuste manual en ${loc.name} (${current} â†’ ${safeQty} u.)`,
+          note: note || `Ajuste manual en ${loc.name} (${current} → ${safeQty} u.)`,
         };
 
         set((state) => ({
@@ -579,7 +579,7 @@ export const useGestionStore = create<GestionState>()(
               date: now,
               target: 'GOOGLE_SHEETS' as const,
               action: `Ajuste stock en ${loc.name}`,
-              detail: `${book.title}: ${current} â†’ ${safeQty} u. (${userLabel})`,
+              detail: `${book.title}: ${current} → ${safeQty} u. (${userLabel})`,
               status: 'PENDIENTE' as const,
             },
             ...state.syncLogs,
@@ -623,7 +623,7 @@ export const useGestionStore = create<GestionState>()(
                 fromLocationId: locationId,
                 toLocationId: DEPOT_LOCATION_ID,
                 userEmail,
-                note: note || `DevoluciÃ³n desde ${loc.name}`,
+                note: note || `Devolución desde ${loc.name}`,
               },
               ...state.movements,
             ].slice(0, 500),
@@ -632,15 +632,15 @@ export const useGestionStore = create<GestionState>()(
                 id: uid('sync'),
                 date: now,
                 target: 'SITIOSIMPLE' as const,
-                action: 'Stock recuperado por devoluciÃ³n',
-                detail: `${book.title}: ${depotNext} u. en DepÃ³sito Nexo`,
+                action: 'Stock recuperado por devolución',
+                detail: `${book.title}: ${depotNext} u. en Depósito Nexo`,
                 status: 'PENDIENTE' as const,
               },
               ...state.syncLogs,
             ].slice(0, 80),
           };
         });
-        get().showToast(`Devueltos ${moveQty} u. de "${book.title}" a DepÃ³sito Nexo`);
+        get().showToast(`Devueltos ${moveQty} u. de "${book.title}" a Depósito Nexo`);
       },
 
       liquidateSaleFromLocation: (bookId, locationId, qty, note) => {
@@ -674,7 +674,7 @@ export const useGestionStore = create<GestionState>()(
               channel: 'LIBRERIA' as const,
               unitPrice: book.price,
               userEmail,
-              note: note || `LiquidaciÃ³n en ${loc.name}`,
+              note: note || `Liquidación en ${loc.name}`,
             },
             ...state.movements,
           ].slice(0, 500),
@@ -708,7 +708,7 @@ export const useGestionStore = create<GestionState>()(
               bookstoreTotal: bookstoreAmount,
               nexoTotal: nexoAmount,
               authorTotal: authorAmount,
-              notes: note || 'LiquidaciÃ³n registrada desde PosesiÃ³n',
+              notes: note || 'Liquidación registrada desde Posesión',
               createdBy: userEmail,
               updatedAt: now,
             },
@@ -838,8 +838,8 @@ export const useGestionStore = create<GestionState>()(
               unitPrice: book.price,
               userEmail: userLabel,
               note: notes?.trim()
-                ? `Venta ${loc.name} Â· Pago ${paymentDate} Â· ${notes.trim()}`
-                : `Reporte venta ${loc.name} Â· Pago ${paymentDate}`,
+                ? `Venta ${loc.name} · Pago ${paymentDate} · ${notes.trim()}`
+                : `Reporte venta ${loc.name} · Pago ${paymentDate}`,
             });
 
             return {
@@ -948,8 +948,8 @@ export const useGestionStore = create<GestionState>()(
               toLocationId: DEPOT_LOCATION_ID,
               userEmail: userLabel,
               note: notes?.trim()
-                ? `DevoluciÃ³n desde ${loc.name} Â· ${notes.trim()}`
-                : `DevoluciÃ³n desde ${loc.name} â†’ DepÃ³sito Nexo`,
+                ? `Devolución desde ${loc.name} · ${notes.trim()}`
+                : `Devolución desde ${loc.name} → Depósito Nexo`,
             });
 
             return {
@@ -986,8 +986,8 @@ export const useGestionStore = create<GestionState>()(
           nexoTotal: 0,
           authorTotal: 0,
           notes: notes?.trim()
-            ? `DEVOLUCIÃ“N Â· ${notes.trim()}`
-            : `DevoluciÃ³n de ${loc.name} a DepÃ³sito Nexo`,
+            ? `DEVOLUCIÓN · ${notes.trim()}`
+            : `Devolución de ${loc.name} a Depósito Nexo`,
           createdBy: userLabel,
           updatedAt: now,
         };
@@ -1011,7 +1011,7 @@ export const useGestionStore = create<GestionState>()(
         for (const mov of newMovs) {
           void pushMovementToSupabase(mov);
         }
-        get().showToast(`DevoluciÃ³n ${order.number}: ${order.totalUnits} u. regresaron a DepÃ³sito Nexo`);
+        get().showToast(`Devolución ${order.number}: ${order.totalUnits} u. regresaron a Depósito Nexo`);
         return order;
       },
 
@@ -1024,7 +1024,7 @@ export const useGestionStore = create<GestionState>()(
         };
         set((state) => ({ locations: [...state.locations, newLoc] }));
         void pushLocationToSupabase(newLoc);
-        get().showToast(`LibrerÃ­a agregada: ${newLoc.name}`);
+        get().showToast(`Librería agregada: ${newLoc.name}`);
         return newLoc;
       },
 
@@ -1032,7 +1032,7 @@ export const useGestionStore = create<GestionState>()(
         set((state) => ({
           locations: state.locations.map((l) => (l.id === id ? { ...l, ...patch } : l)),
         }));
-        get().showToast('LibrerÃ­a actualizada');
+        get().showToast('Librería actualizada');
       },
 
       deleteLocation: (id) => {
@@ -1048,7 +1048,7 @@ export const useGestionStore = create<GestionState>()(
               : state.cartLocationId,
         }));
         void deleteLocationFromSupabase(id);
-        get().showToast(`LibrerÃ­a eliminada: ${target.name}`, 'info');
+        get().showToast(`Librería eliminada: ${target.name}`, 'info');
       },
 
       setCartChannel: (channel) => {
@@ -1168,7 +1168,7 @@ export const useGestionStore = create<GestionState>()(
           updatedAt: now,
         };
 
-        // Aplicar movimientos de posesiÃ³n y stock si no es borrador
+        // Aplicar movimientos de posesión y stock si no es borrador
         let nextBalances = [...state.balances];
         const nextMovements: Movement[] = [];
         if (status !== 'BORRADOR') {
@@ -1227,7 +1227,7 @@ export const useGestionStore = create<GestionState>()(
               date: now,
               target: 'GOOGLE_SHEETS' as const,
               action: `Pedido ${order.number}`,
-              detail: `${order.locationName} Â· ${order.totalUnits} u.`,
+              detail: `${order.locationName} · ${order.totalUnits} u.`,
               status: 'PENDIENTE' as const,
             },
             {
@@ -1325,7 +1325,7 @@ export const useGestionStore = create<GestionState>()(
         if (!clean) return;
         const exists = get().users.some((u) => u.email.toLowerCase() === clean);
         if (exists) {
-          get().showToast('Ese correo ya estÃ¡ registrado', 'warning');
+          get().showToast('Ese correo ya está registrado', 'warning');
           return;
         }
         set((state) => ({
@@ -1407,7 +1407,7 @@ export const useGestionStore = create<GestionState>()(
               id: uid('sync'),
               date: now,
               target,
-              action: 'SincronizaciÃ³n manual',
+              action: 'Sincronización manual',
               detail:
                 target === 'GOOGLE_SHEETS'
                   ? 'Cola marcada para Edge Function sync-sheets (conectar Supabase)'
@@ -1419,8 +1419,8 @@ export const useGestionStore = create<GestionState>()(
         }));
         get().showToast(
           target === 'GOOGLE_SHEETS'
-            ? 'SincronizaciÃ³n hacia Google Sheets encolada'
-            : 'SincronizaciÃ³n hacia SitioSimple encolada',
+            ? 'Sincronización hacia Google Sheets encolada'
+            : 'Sincronización hacia SitioSimple encolada',
           'info'
         );
       },
