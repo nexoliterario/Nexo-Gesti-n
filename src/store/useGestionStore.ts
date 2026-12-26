@@ -289,11 +289,27 @@ export const useGestionStore = create<GestionState>()(
         );
       },
 
-      getDepotStock: (bookId) => get().getLocationStock(bookId, DEPOT_LOCATION_ID),
+      getDepotStock: (bookId) => {
+        const depotIds = new Set(
+          get()
+            .locations.filter((l) => l.isDepot)
+            .map((l) => l.id)
+        );
+        if (depotIds.size === 0) depotIds.add(DEPOT_LOCATION_ID);
+        return get()
+          .balances.filter((b) => b.bookId === bookId && depotIds.has(b.locationId))
+          .reduce((acc, b) => acc + b.quantity, 0);
+      },
 
       getConsignedStock: (bookId) => {
+        const depotIds = new Set(
+          get()
+            .locations.filter((l) => l.isDepot)
+            .map((l) => l.id)
+        );
+        if (depotIds.size === 0) depotIds.add(DEPOT_LOCATION_ID);
         return get()
-          .balances.filter((b) => b.bookId === bookId && b.locationId !== DEPOT_LOCATION_ID)
+          .balances.filter((b) => b.bookId === bookId && !depotIds.has(b.locationId))
           .reduce((acc, b) => acc + b.quantity, 0);
       },
 

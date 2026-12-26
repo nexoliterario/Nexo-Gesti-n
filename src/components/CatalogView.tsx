@@ -28,7 +28,6 @@ export function CatalogView() {
   const assignBookIsbn = useGestionStore((s) => s.assignBookIsbn);
   const bulkUpdatePrices = useGestionStore((s) => s.bulkUpdatePrices);
   const upsertBook = useGestionStore((s) => s.upsertBook);
-  const setDepotStockExact = useGestionStore((s) => s.setDepotStockExact);
   const setLocationStockExact = useGestionStore((s) => s.setLocationStockExact);
 
   const isAdmin = currentUser?.role === 'admin';
@@ -663,11 +662,16 @@ export function CatalogView() {
 
       {/* Modal: Posesión por libro */}
       {detailBook && (() => {
-        const depotLoc = locations.find((l) => l.isDepot);
-        const depotQty = depotLoc
-          ? balances.find((b) => b.bookId === detailBook.id && b.locationId === depotLoc.id)
-              ?.quantity || 0
-          : 0;
+        const depotLocs = locations
+          .filter((l) => l.isDepot)
+          .map((loc) => ({
+            loc,
+            qty:
+              balances.find((b) => b.bookId === detailBook.id && b.locationId === loc.id)
+                ?.quantity || 0,
+          }))
+          .sort((a, b) => a.loc.name.localeCompare(b.loc.name));
+        const depotQty = depotLocs.reduce((s, x) => s + x.qty, 0);
         const bookstoreItems = locations
           .filter((l) => !l.isDepot)
           .map((loc) => ({
@@ -728,11 +732,11 @@ export function CatalogView() {
                 </button>
               </div>
 
-              {/* Resumen KPI + Depósito */}
+              {/* Resumen KPI */}
               <div className="p-4 border-b border-[#0D0D0F]/15 bg-white space-y-3 shrink-0">
                 <div className="grid grid-cols-3 gap-2 text-center">
                   <div className="p-2 rounded-[8px] bg-[#F4F1E8] border border-[#0D0D0F]/20">
-                    <div className="font-mono-nexo text-[9px] uppercase text-[#5A5A66]">Depósito</div>
+                    <div className="font-mono-nexo text-[9px] uppercase text-[#5A5A66]">Depósito Nexo</div>
                     <div className="font-display text-lg font-bold text-[#901D78]">{depotQty}</div>
                   </div>
                   <div className="p-2 rounded-[8px] bg-[#F4F1E8] border border-[#0D0D0F]/20">
@@ -745,53 +749,51 @@ export function CatalogView() {
                   </div>
                 </div>
 
-                {depotLoc && (
-                  <div className="flex items-center justify-between gap-2 p-3 rounded-[10px] bg-[#F5D000]/25 border-2 border-[#0D0D0F]">
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-[#0D0D0F]">{depotLoc.name}</div>
-                      <div className="font-mono-nexo text-[10px] text-[#5A5A66]">
-                        Único stock sincronizado con nexoliterario.store
+                {/* Sub-depósitos Nexo (JULI, OFICINA, FER, LIAMARU) */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {depotLocs.map(({ loc, qty }) => (
+                    <div
+                      key={loc.id}
+                      className="flex items-center justify-between gap-2 p-2.5 rounded-[8px] bg-[#F5D000]/25 border-2 border-[#0D0D0F]"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-[#0D0D0F] truncate">{loc.name}</div>
+                        <div className="font-mono-nexo text-[9px] text-[#5A5A66]">Depósito Nexo (Store)</div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLocationStockExact(detailBook.id, loc.id, Math.max(0, qty - 1))
+                          }
+                          className="nexo-icon-btn w-7 h-7 flex items-center justify-center font-bold text-xs"
+                        >
+                          −
+                        </button>
+                        <input
+                          type="number"
+                          min={0}
+                          value={qty}
+                          onChange={(e) =>
+                            setLocationStockExact(
+                              detailBook.id,
+                              loc.id,
+                              Math.max(0, Number(e.target.value) || 0)
+                            )
+                          }
+                          className="nexo-input w-14 px-1.5 py-1 text-center font-mono-nexo font-bold text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setLocationStockExact(detailBook.id, loc.id, qty + 1)}
+                          className="nexo-icon-btn w-7 h-7 flex items-center justify-center font-bold text-xs"
+                        >
+                          +
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDepotStockExact(
-                            detailBook.id,
-                            Math.max(0, depotQty - 1),
-                            'Ajuste rápido desde ficha'
-                          )
-                        }
-                        className="nexo-icon-btn w-8 h-8 flex items-center justify-center font-bold"
-                      >
-                        −
-                      </button>
-                      <input
-                        type="number"
-                        min={0}
-                        value={depotQty}
-                        onChange={(e) =>
-                          setDepotStockExact(
-                            detailBook.id,
-                            Math.max(0, Number(e.target.value) || 0),
-                            'Edición desde ficha'
-                          )
-                        }
-                        className="nexo-input w-16 px-2 py-1 text-center font-mono-nexo font-bold"
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setDepotStockExact(detailBook.id, depotQty + 1, 'Ajuste rápido desde ficha')
-                        }
-                        className="nexo-icon-btn w-8 h-8 flex items-center justify-center font-bold"
-                      >
-                        +
-                      </button>
-                    </div>
-                  </div>
-                )}
+                  ))}
+                </div>
 
                 <div className="flex items-center justify-between gap-2 pt-0.5">
                   <span className="font-mono-nexo text-[10px] uppercase font-bold text-[#5A5A66]">
